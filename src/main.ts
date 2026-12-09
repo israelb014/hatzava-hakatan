@@ -73,6 +73,12 @@ async function start() {
     setNativeInsets(l, r);
     queue();
   };
+  // מעטפת המחשב מודיעה כשהחלון ממוזער
+  (window as unknown as { __hkVisibility: (hidden: boolean) => void }).__hkVisibility = (hidden) => {
+    if (hidden) audio.suspend();
+    else audio.resume();
+    game.events.emit(hidden ? Phaser.Core.Events.HIDDEN : Phaser.Core.Events.VISIBLE);
+  };
   initPlatform();
 }
 

@@ -6,8 +6,8 @@ import { Puppet } from '../art/puppet';
 import { Scenery } from '../ui/scenery';
 import { button, txt, C, nine, modal, roundBtn, bar, setT, versionLabel, toast, type Bar, type Modal } from '../ui/widgets';
 import { levelDef, ENEMIES, UNIT_IDS, SKILL_CD, type LevelDef, type UnitId } from '../game/data';
-import { heroStats, applyBattle, isUnlocked, REVIVE_COST, BASE_POTIONS, type BattleSummary } from '../game/economy';
-import { hardLevelDef, applyHardBattle, todayChallenge, challengeArmy, applyChallenge, type Challenge } from '../game/modes';
+import { heroStats, applyBattle, isUnlocked, highestCleared, REVIVE_COST, BASE_POTIONS, type BattleSummary } from '../game/economy';
+import { hardLevelDef, applyHardBattle, todayChallenge, dailyChallenge, challengeArmy, applyChallenge, type Challenge } from '../game/modes';
 import { showResult, type BattleMode } from './battle/results';
 import { BattleSim, FIELD_W, type Ent, type SimEvent } from '../game/sim';
 import { audio } from '../audio';
@@ -104,8 +104,11 @@ export class BattleScene extends Phaser.Scene {
   private mode: BattleMode = 'normal';
   private challenge: Challenge | null = null;
 
-  init(data: { level?: number; potions?: number; mode?: BattleMode }) {
+  private challengeDay = '';
+
+  init(data: { level?: number; potions?: number; mode?: BattleMode; day?: string }) {
     this.mode = data.mode ?? 'normal';
+    this.challengeDay = data.day ?? '';
     this.level = data.level ?? 1;
     this.potions0 = data.potions ?? BASE_POTIONS;
   }
@@ -114,13 +117,15 @@ export class BattleScene extends Phaser.Scene {
     const s = G.save;
     this.challenge = null;
     if (this.mode === 'daily') {
-      this.challenge = todayChallenge(s);
+      // האתגר של היום שהוצג בחלון (גם אם עברה חצות בינתיים)
+      this.challenge = this.challengeDay ? dailyChallenge(this.challengeDay, highestCleared(s)) : todayChallenge(s);
       this.lv = this.challenge.level;
       this.level = this.challenge.base;
     } else this.lv = this.mode === 'hard' ? hardLevelDef(this.level) : levelDef(this.level);
     const boss = !!this.lv.boss;
     audio.setMode(boss ? 'boss' : 'battle', this.lv.region);
     this.puppets.clear();
+    this.bossBar = null;
     this.pool = [];
     this.dying = [];
     this.fx = [];
@@ -150,7 +155,7 @@ export class BattleScene extends Phaser.Scene {
     this.sim = new BattleSim({ level: this.lv, hero: heroStats(s), army, skills: s.skills, potions: this.potions0 });
     this.totalAllies = this.sim.alive(0);
     this.totalEnemies = this.sim.enemiesTotal();
-    this.buildHud(boss);
+    this.buildHudTracked(boss);
     this.handleEvents();
     this.syncPuppets(0);
 
@@ -191,6 +196,25 @@ export class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(G.res);
     cam.centerOn(W / 2, H / 2);
+    // הנוף והממשק בנויים לפי רוחב המסך - בונים אותם מחדש לפי הרוחב החדש
+    this.scenery.destroy();
+    this.scenery = new Scenery(this, this.lv.region, !!this.lv.boss, GROUND_TOP);
+    for (const o of this.hudObjs) o.destroy();
+    this.buildHudTracked(!!this.lv.boss);
+    if (this.sim.bossEnt) this.bossUi.setVisible(true);
+  }
+
+  private hudObjs: Phaser.GameObjects.GameObject[] = [];
+
+  /** בונה את הממשק ושומר את האובייקטים שלו, כדי שאפשר יהיה לבנות אותו מחדש */
+  private buildHudTracked(boss: boolean) {
+    const before = new Set(this.children.list);
+    this.skillPos = [];
+    this.hudBtns = [];
+    this.cdT = [];
+    this.bossBar = null;
+    this.buildHud(boss);
+    this.hudObjs = this.children.list.filter((o) => !before.has(o));
   }
 
   // ---------- HUD ----------
@@ -276,6 +300,8 @@ export class BattleScene extends Phaser.Scene {
   private togglePause() {
     if (this.ended || this.paused) return;
     this.paused = true;
+    // לחיצה על כפתור תנועה שנקטעה (מעבר לרקע) לא תשאיר את הגיבור הולך
+    this.moveL = this.moveR = false;
     const m = modal(this, 460, 340, 'הקרב מושהה', () => (this.paused = false), false);
     m.c.add(
       button(this, 0, -10, 300, 76, 'המשך', 'green', () => m.close(), { size: 36 }),
@@ -685,6 +711,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- סיום ----------
   private heroDown() {
+    this.moveL = this.moveR = false;
     const s = G.save;
     audio.play('defeat');
     this.cameras.main.shake(300, 0.01);
@@ -727,7 +754,7 @@ export class BattleScene extends Phaser.Scene {
     const newUnits = UNIT_IDS.filter((id) => isUnlocked(s, id) && !before.includes(id));
     const retreated = this.sim.hero.hp > 0;
     this.time.delayedCall(win ? 700 : 500, () =>
-      showResult(this, { mode: this.mode, level: this.level, levelName: this.lv.name, sum, newUnits, retreated, modifier: this.challenge?.modifier, time: this.sim.time }, (k, x, y, opt) => this.spawnFx(k, x, y, opt)),
+      showResult(this, { mode: this.mode, level: this.level, levelName: this.lv.name, sum, newUnits, retreated, modifier: this.challenge?.modifier, time: this.sim.time, day: this.challenge?.day }, (k, x, y, opt) => this.spawnFx(k, x, y, opt)),
     );
   }
 }

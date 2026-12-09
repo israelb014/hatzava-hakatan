@@ -247,7 +247,7 @@ export class BattleSim {
       e.pierce = !!d.pierce;
       e.taunt = !!d.taunt;
       e.aura = d.aura ?? 0;
-      e.auraT = this.rng() * 0.4;
+      if (e.aura) e.auraT = this.rng() * 0.4;
     });
     for (const e of this.ents) this.events.push({ t: 'spawn', e });
   }
@@ -284,7 +284,7 @@ export class BattleSim {
     const list: EnemyId[] = [];
     for (const g of groups) for (let i = 0; i < g.count; i++) list.push(g.kind);
     // סדר: מהירים מלפנים, יורים מאחור, בוס בסוף
-    const order = (k: EnemyId) => (ENEMIES[k].role === 'boss' ? 3 : ENEMIES[k].role === 'ranged' ? 2 : k === 'brute' ? 1 : 0);
+    const order = (k: EnemyId) => (ENEMIES[k].role === 'boss' ? 3 : ENEMIES[k].role === 'ranged' || ENEMIES[k].role === 'healer' ? 2 : k === 'brute' || k === 'golem' ? 1 : 0);
     list.sort((a, b) => order(a) - order(b));
     // האויבים מופיעים מחוץ למסך מימין, בתוך גבולות השדה, בשלושה נתיבים
     const base = Math.min(SPAWN_MAX_X, Math.max(this.hero.x, this.frontX(0)) + 960);
@@ -441,6 +441,8 @@ export class BattleSim {
     const h = this.hero;
     h.hp = h.maxHp * 0.6;
     h.invuln = 2.5;
+    h.poisonT = 0;
+    h.poisonDps = 0;
     for (const o of this.ents) if (!o.dead && o.side === 1 && !o.boss && Math.abs(o.x - h.x) < 200) o.x = Math.min(FIELD_W - 30, o.x + 120);
     this.events.push({ t: 'revive' });
   }
@@ -481,6 +483,10 @@ export class BattleSim {
     for (const e of this.ents) {
       if (e.dead) continue;
       if (e.insp > 0) e.insp -= dt;
+      if (e.poisonT > 0 && e.invuln > 0) {
+        e.poisonT = 0;
+        e.poisonDps = 0;
+      }
       if (e.poisonT > 0) {
         e.poisonT -= dt;
         const d = e.poisonDps * dt;

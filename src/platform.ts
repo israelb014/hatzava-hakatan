@@ -80,12 +80,21 @@ function pickTextFile(): Promise<string | null> {
     input.accept = '.txt,text/plain';
     input.style.display = 'none';
     document.body.appendChild(input);
+    let done = false;
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      input.remove();
+      resolve(v);
+    };
     input.addEventListener('change', () => {
       const f = input.files?.[0];
-      input.remove();
-      if (!f || f.size > 2_000_000) return resolve(null);
-      f.text().then(resolve, () => resolve(null));
+      if (!f || f.size > 2_000_000) return finish(null);
+      f.text().then(finish, () => finish(null));
     });
+    // ביטול בחירת הקובץ
+    input.addEventListener('cancel', () => finish(null));
+    window.addEventListener('focus', () => setTimeout(() => !input.files?.length && finish(null), 1500), { once: true });
     input.click();
   });
 }
@@ -159,6 +168,16 @@ export function openBackupDialog(onImport: () => void) {
   ov.querySelector('#d-close')!.addEventListener('click', closeOverlay);
 }
 
+/** מחכה עד שאין חלון פתוח ואין קרב, כדי שהודעת עדכון לא תקטע את השחקן */
+async function waitForIdle() {
+  for (let i = 0; i < 600; i++) {
+    const ov = document.getElementById('overlay');
+    const g = (window as unknown as { __game?: { scene: { isActive(k: string): boolean } } }).__game;
+    if (!ov?.classList.contains('open') && g && !g.scene.isActive('Battle') && !g.scene.isActive('Boot')) return;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
 /** כפתור החזרה של אנדרואיד: מחזיר true אם המשחק טיפל בו */
 function handleBack(): boolean {
   const ov = document.getElementById('overlay')!;
@@ -181,6 +200,8 @@ async function checkAndroidUpdate() {
     if (!r.ok) return;
     const up0 = pickApkUpdate((await r.json()) as ReleaseInfo, VERSION);
     if (!up0) return;
+    // לא קוטעים חלון פתוח או קרב: מחכים לרגע פנוי
+    await waitForIdle();
     const ver = up0.version;
     const apk = { browser_download_url: up0.url };
     const ov = openOverlay(
@@ -265,6 +286,7 @@ async function checkDesktopUpdate() {
     if (!r.ok) return;
     const rel = (await r.json()) as ReleaseInfo;
     if (!rel.tag_name || !newer(rel.tag_name, VERSION)) return;
+    await waitForIdle();
     const win = /windows/i.test(navigator.userAgent);
     const asset = rel.assets?.find((a) => (win ? a.name.endsWith('.exe') : a.name.endsWith('.AppImage')));
     const url = asset?.browser_download_url ?? `https://github.com/${REPO}/releases/latest`;

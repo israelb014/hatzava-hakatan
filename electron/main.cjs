@@ -26,6 +26,10 @@ function createWindow() {
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen());
   });
+  // חלון ממוזער: המשחק נעצר (קרב עובר להשהיה, הצלילים נעצרים) כמו במעבר לרקע בנייד
+  const vis = (hidden) => win && win.webContents.executeJavaScript(`window.__hkVisibility && window.__hkVisibility(${hidden})`).catch(() => {});
+  win.on('minimize', () => vis(true));
+  win.on('restore', () => vis(false));
   win.on('closed', () => (win = null));
 }
 

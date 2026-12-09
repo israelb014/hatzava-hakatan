@@ -22,6 +22,8 @@ export interface ResultInfo {
   retreated: boolean;
   modifier?: Modifier;
   time?: number;
+  /** יום האתגר היומי */
+  day?: string;
 }
 
 export interface FxSpawner {
@@ -55,7 +57,7 @@ export function showResult(scene: Phaser.Scene, r: ResultInfo, spawnFx: FxSpawne
   scene.tweens.add({ targets: ban, scale: 1, duration: 350, ease: 'Back.Out' });
   const sub = r.mode === 'daily' ? r.levelName : `${r.mode === 'hard' ? 'מצב קשה · ' : ''}שלב ${r.level} · ${r.levelName}`;
   c.add(txt(scene, 0, 138, sub, 24, r.mode === 'hard' ? '#ffb08a' : C.cream, { weight: '900' }));
-  const again = () => go(scene, 'Battle', { level: r.level, mode: r.mode });
+  const again = () => go(scene, 'Battle', { level: r.level, mode: r.mode, day: r.day });
   if (!win) {
     c.add(nine(scene, 0, 330, 'panel_parch', 620, 250, 22));
     c.add(txt(scene, 0, 240, r.retreated ? 'נסוגת מהקרב' : 'הגיבור נפל בקרב', 30, C.ink, { weight: '900' }));

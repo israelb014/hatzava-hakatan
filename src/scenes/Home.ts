@@ -243,7 +243,7 @@ export class HomeScene extends Phaser.Scene {
       c.add(txt(this, -2, 122, String(r.gems), 21, C.ink, { ox: 1, weight: '900' }));
       c.add(txt(this, -70, 122, 'כל החיילים חוזרים מהקרב', 17, '#8a6a3a', { ox: 1, weight: '700' }));
     }
-    c.add(button(this, 0, 206, 300, 80, 'התחל', 'orange', () => go(this, 'Battle', { mode: 'daily' }), { size: 40 }));
+    c.add(button(this, 0, 206, 300, 80, 'התחל', 'orange', () => go(this, 'Battle', { mode: 'daily', day: ch.day }), { size: 40 }));
   }
 
   private tutorial() {

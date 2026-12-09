@@ -18,9 +18,11 @@ export class Scenery {
   private left: number;
   private width: number;
   readonly groundTop: number;
+  private objs: Phaser.GameObjects.GameObject[] = [];
 
   constructor(scene: Phaser.Scene, region: number, boss = false, groundTop = GROUND_TOP) {
     this.groundTop = groundTop;
+    const before = new Set(scene.children.list);
     this.left = -V.ex - 2;
     this.width = V.w + 4;
     const sky = scene.add.image(this.left, -4, boss ? 'skyboss' : `sky${region}`).setOrigin(0, 0);
@@ -50,7 +52,15 @@ export class Scenery {
     mk(`far${region}`, groundTop - 300, FAR_H, 0.15, boss ? 0xd08a8a : undefined);
     mk(`mid${region}`, groundTop - 195, MID_H, 0.4, boss ? 0xc88080 : undefined);
     mk(`ground${region}`, groundTop, GROUND_H, 1, boss ? 0xe0a8a0 : undefined);
+    this.objs = scene.children.list.filter((o) => !before.has(o));
+    // הנוף תמיד מאחורי כל השאר
+    for (const o of this.objs) (o as unknown as { setDepth(d: number): void }).setDepth(-10);
     this.setScroll(0);
+  }
+
+  destroy() {
+    for (const o of this.objs) o.destroy();
+    this.objs = [];
   }
 
   setScroll(x: number) {

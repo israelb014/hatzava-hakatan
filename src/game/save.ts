@@ -133,7 +133,8 @@ export function sanitize(raw0: unknown): Save {
     const it = r.equip?.[sl];
     s.equip[sl] = okItem(it) && it.slot === sl ? it : null;
   }
-  if (Array.isArray(r.inv)) s.inv = r.inv.filter(okItem).slice(0, 200);
+  // אין חיתוך שקט של פריטים (בעבר נחתכו מעל 200); רק הגנה מקובץ ענק או פגום
+  if (Array.isArray(r.inv)) s.inv = r.inv.filter(okItem).slice(0, 5000);
   if (Array.isArray(r.skills)) s.skills = [0, 1, 2].map((i) => num(r.skills![i], 1, 1, 10));
   s.nextItemId = num(r.nextItemId, 1, 1);
   if (r.daily && typeof r.daily === 'object' && Array.isArray(r.daily.quests)) {

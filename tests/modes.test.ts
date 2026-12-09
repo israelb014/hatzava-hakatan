@@ -136,6 +136,18 @@ describe('אתגר יומי', () => {
     expect(s.challenge.bestStreak).toBe(2);
     expect(s.stars.slice(0, 48).every((x) => x === 3)).toBe(true);
   });
+  it('קרב שהתחיל לפני חצות ונגמר אחריה נזקף ליום של האתגר', () => {
+    const s = finished();
+    M.applyChallenge(s, M.dailyChallenge('2026-12-8', 48), win(), 60, new Date(2026, 11, 8, 20));
+    // האתגר של 9 בדצמבר הסתיים ב-00:01 של 10 בדצמבר
+    M.applyChallenge(s, M.dailyChallenge('2026-12-9', 48), win(), 60, new Date(2026, 11, 10, 0, 1));
+    expect(s.challenge.lastDone).toBe('2026-12-9');
+    expect(s.challenge.streak).toBe(2);
+    // הפרס של 10 בדצמבר עדיין זמין
+    const r = M.applyChallenge(s, M.dailyChallenge('2026-12-10', 48), win(), 60, new Date(2026, 11, 10, 9));
+    expect(r.rewards.gold).toBeGreaterThan(0);
+    expect(s.challenge.streak).toBe(3);
+  });
   it('זהב כפול בשינוי "זהב כפול"', () => {
     const base = M.dailyChallenge('2026-12-9', 40);
     const rich = { ...base, modifier: 'rich' as const };

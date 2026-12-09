@@ -224,7 +224,8 @@ export interface ChallengeSummary extends BattleSummary {
  */
 export function applyChallenge(s: Save, c: Challenge, o: BattleOutcome, time: number, now: Date = new Date()): ChallengeSummary {
   const { stars, fallen, returned } = settleArmy(s, o, true);
-  const today = dayKey(now);
+  // היום של האתגר עצמו קובע (גם אם הקרב הסתיים אחרי חצות)
+  const today = c.day || dayKey(now);
   const ch = s.challenge;
   if (ch.day !== today) {
     ch.day = today;

@@ -58,9 +58,10 @@ export async function saveTextureCache(scene: Phaser.Scene, version: string, key
     for (const key of keys) {
       const tex = scene.textures.get(key);
       const src = tex.getSourceImage() as HTMLCanvasElement;
-      if (!(src instanceof HTMLCanvasElement)) continue;
+      // טקסטורה שלא נשמרה - לא כותבים את המטמון בכלל, כדי שהטעינה הבאה לא תחסיר אותה
+      if (!(src instanceof HTMLCanvasElement)) return;
       const blob = await new Promise<Blob | null>((res) => src.toBlob(res, 'image/png'));
-      if (!blob) continue;
+      if (!blob) return;
       const frames: Meta['textures'][number]['frames'] = {};
       for (const name of tex.getFrameNames()) {
         const f = tex.get(name);
