@@ -67,6 +67,7 @@ export const SKY_COLORS: string[][] = [
   ['#1d5560', '#4f9a8c', '#c4e2c0'],
   ['#6fa9e2', '#c4e0f6', '#f4fbff'],
   ['#2a0f33', '#8a1f3c', '#e8602c'],
+  ['#e2843a', '#f4c070', '#fbe7b8'],
 ];
 export const SKY_BOSS = ['#1c0a1c', '#6b1426', '#c9402a'];
 /** גוון ושקיפות העננים לכל אזור */
@@ -75,6 +76,7 @@ export const CLOUD_TINT: [number, number][] = [
   [0xd4e8dc, 0.42],
   [0xffffff, 0.85],
   [0x5a1c34, 0.6],
+  [0xf4dcae, 0.55],
 ];
 
 export function regionArt(r: number): RegionArt {
@@ -180,6 +182,47 @@ export function regionArt(r: number): RegionArt {
       ground += wrap((x) => `<path d="M${x},${y} l14,-6 l10,8 l16,-4 M${x + 24},${y + 2} l6,12" stroke="#9fc4e0" stroke-width="2.5" fill="none" stroke-linecap="round"/>`, rnd() * w, 50);
     }
     ground += `<path d="M-64,${GROUND_H - 22} ${Array.from({ length: 22 }, (_, i) => `Q${-64 + i * 64 + 32},${GROUND_H - 40} ${-64 + (i + 1) * 64},${GROUND_H - 22}`).join(' ')} L${w + 64},${GROUND_H + 20} L-64,${GROUND_H + 20} Z" fill="#f4fbff" stroke="#b9d2e6" stroke-width="3"/>`;
+  } else if (r === 4) {
+    // מדבר הסופות: דיונות, פירמידות רחוקות, קקטוסים ודקלים
+    const dune = (base: number, amps: [number, number, number][], c: string, H: number) => hills(w, H, base, amps, c);
+    far = dune(220, [[22, 1, 0.3], [12, 3, 1.1]], '#e9b46a', FAR_H);
+    for (let i = 0; i < 3; i++) {
+      const px = 180 + i * 420 + rnd() * 80;
+      const ph = 90 + rnd() * 60;
+      far += wrap((x) => `<path d="M${x - ph},${236} L${x},${236 - ph} L${x + ph},${236} Z" fill="#d89a52" stroke="#a8682a" stroke-width="2.5" stroke-linejoin="round"/><path d="M${x},${236 - ph} L${x + ph},${236} L${x + ph * 0.25},${236} Z" fill="#000" opacity=".13"/>`, px, 180);
+    }
+    far += dune(262, [[16, 2, 2], [8, 5, 0]], '#f0c27a', FAR_H);
+    const a2: [number, number, number][] = [[20, 2, 0.8], [10, 5, 0.2]];
+    mid = hills(w, MID_H, 112, a2, '#f2c682', '#c8924a', 3);
+    for (let i = 0; i < 9; i++) {
+      const x0 = 50 + i * 142 + rnd() * 60;
+      const dy = 14 + rnd() * 26;
+      const k = 0.8 + rnd() * 0.5;
+      const palm = rnd() > 0.5;
+      mid += wrap(
+        (x) =>
+          palm
+            ? `<g transform="translate(${x.toFixed(0)},${(hillY(w, 112, a2, x0) + dy).toFixed(0)}) scale(${k.toFixed(2)})"><path d="M-3,0 C-2,-30 2,-50 6,-70 L10,-70 C6,-50 4,-30 4,0 Z" fill="#a8743c" stroke="#5c3a1c" stroke-width="2.5"/>` +
+              [-150, -110, -60, -20, 20].map((a) => `<path d="M8,-70 Q${(8 + Math.cos((a * Math.PI) / 180) * 30).toFixed(0)},${(-70 + Math.sin((a * Math.PI) / 180) * 30 - 10).toFixed(0)} ${(8 + Math.cos((a * Math.PI) / 180) * 46).toFixed(0)},${(-70 + Math.sin((a * Math.PI) / 180) * 46 + 14).toFixed(0)}" stroke="#3f8a3a" stroke-width="8" fill="none" stroke-linecap="round"/>`).join('') +
+              `</g>`
+            : `<g transform="translate(${x.toFixed(0)},${(hillY(w, 112, a2, x0) + dy).toFixed(0)}) scale(${k.toFixed(2)})"><path d="M-6,0 L-6,-46 C-6,-56 6,-56 6,-46 L6,0 Z M-6,-24 L-16,-24 C-20,-24 -20,-36 -16,-40 M6,-30 L15,-30 C19,-30 19,-42 15,-46" fill="#5aa04a" stroke="#2f5a2a" stroke-width="3" stroke-linejoin="round"/></g>`,
+        x0,
+      );
+    }
+    mid += hills(w, MID_H, 198, [[8, 3, 1.4], [5, 7, 0.4]], '#f6d08e');
+    ground = `<rect width="${w}" height="${GROUND_H}" fill="#e8bd7a"/>` + hills(w, GROUND_H, 26, [[6, 4, 0], [3, 9, 1]], '#e2b26c');
+    ground += `<path d="${zig(20, 8, true)}" fill="#f2c682" stroke="#c8924a" stroke-width="3"/>`;
+    ground += blotches(50, '#d4a060', '#f4d09a');
+    for (let i = 0; i < 12; i++) {
+      const y = 60 + rnd() * (GROUND_H - 110);
+      const sx = 10 + rnd() * 14;
+      ground += wrap((x) => `<path d="M${x - sx},${y} Q${x},${y - 7} ${x + sx},${y}" stroke="#c8924a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`, rnd() * w, 30);
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = 80 + rnd() * (GROUND_H - 140);
+      ground += wrap((x) => `<ellipse cx="${x}" cy="${y}" rx="11" ry="6" fill="#b8a690" stroke="#7a6a58" stroke-width="2"/><path d="M${x - 14},${y + 4} L${x + 16},${y + 6}" stroke="#f4efe0" stroke-width="3" stroke-linecap="round"/>`, rnd() * w, 24);
+    }
+    ground += `<path d="${zig(GROUND_H - 24, 10, false)}" fill="#c8924a"/>`;
   } else {
     far = '';
     for (let i = 0; i < 7; i++) {
@@ -256,18 +299,21 @@ export function interiorArt(): string {
 
 /** פאנל מפה לאזור (1100x720) */
 export const MAP_REGION_W = 1100;
+/** רוחב פאנל המפה של כל אזור (העולם החמישי ארוך יותר, 15 שלבים) */
+export const mapRegionW = (r: number) => Math.round((MAP_REGION_W * [12, 12, 12, 12, 15][r]) / 12);
+
 export function mapArt(r: number): string {
-  const w = MAP_REGION_W;
+  const w = mapRegionW(r);
   const h = 720;
   const rnd = seeded(500 + r * 31);
-  const base = ['#7cc65a', '#2f6a44', '#e3eff8', '#8a2f2c'][r];
-  const next = ['#2f6a44', '#e3eff8', '#8a2f2c', '#8a2f2c'][r];
-  const skyC = ['#8fd0f2', '#3a6470', '#a9d2f0', '#4a1c30'][r];
+  const base = ['#7cc65a', '#2f6a44', '#e3eff8', '#8a2f2c', '#ecbd76'][r];
+  const next = ['#2f6a44', '#e3eff8', '#8a2f2c', '#ecbd76', '#ecbd76'][r];
+  const skyC = ['#8fd0f2', '#3a6470', '#a9d2f0', '#4a1c30', '#f0a85a'][r];
   let s = `<rect width="${w}" height="${h}" fill="${base}"/><rect width="${w}" height="130" fill="${skyC}"/><path d="M0,130 ${Array.from({ length: 11 }, (_, i) => `Q${i * 100 + 50},${100 + (i % 2) * 34} ${(i + 1) * 100},130`).join(' ')} L${w},160 L0,160 Z" fill="${base}"/>`;
   // כתמי קרקע
   for (let i = 0; i < 26; i++) s += `<ellipse cx="${(rnd() * w).toFixed(0)}" cy="${(190 + rnd() * 530).toFixed(0)}" rx="${(60 + rnd() * 120).toFixed(0)}" ry="${(24 + rnd() * 40).toFixed(0)}" fill="${shade(base, (rnd() - 0.5) * 0.22)}" opacity=".8"/>`;
   // גבול משונן לאזור הבא
-  if (r < 3) {
+  if (r < 4) {
     let d = `M${w},0 `;
     for (let y = 0; y <= h; y += 40) d += `L${w - 30 - rnd() * 70},${y} `;
     d += `L${w},${h} Z`;
@@ -296,6 +342,15 @@ export function mapArt(r: number): string {
     put((x, y) => pine(x, y, 0.8 + rnd() * 0.5, '#3a7a6a', true), 22);
     put((x, y) => mountain(x, y, 90, 70, '#a9c0d9', '#fff'), 12);
     s += castle(930, 250, 0.7, '#dfe8f0', '#7fa9d9');
+  } else if (r === 4) {
+    for (let i = 0; i < 4; i++) {
+      const px = 160 + i * 330 + rnd() * 40;
+      const ph = 110 + rnd() * 40;
+      s += `<path d="M${px - ph},270 L${px},${270 - ph} L${px + ph},270 Z" fill="#d89a52" stroke="#a8682a" stroke-width="3" stroke-linejoin="round"/><path d="M${px},${270 - ph} L${px + ph},270 L${px + ph * 0.25},270 Z" fill="#000" opacity=".13"/>`;
+    }
+    put((x, y) => `<path d="M${x - 5},${y} L${x - 5},${y - 34} C${x - 5},${y - 42} ${x + 5},${y - 42} ${x + 5},${y - 34} L${x + 5},${y} Z M${x - 5},${y - 18} L${x - 13},${y - 18} C${x - 16},${y - 18} ${x - 16},${y - 28} ${x - 13},${y - 31}" fill="#5aa04a" stroke="#2f5a2a" stroke-width="2.6" stroke-linejoin="round"/>`, 26);
+    put((x, y) => `<path d="M${x - 30},${y} Q${x},${y - 12} ${x + 30},${y}" stroke="#c8924a" stroke-width="3" fill="none" stroke-linecap="round"/>`, 30);
+    s += `<g transform="translate(${w - 230},300) scale(0.9)"><rect x="-60" y="-70" width="120" height="70" fill="#e8c890" stroke="#a8682a" stroke-width="3"/><path d="M-36,-70 C-36,-112 36,-112 36,-70 Z" fill="#3a8ac8" stroke="#1f4a7a" stroke-width="3"/><rect x="-86" y="-120" width="22" height="120" fill="#e8c890" stroke="#a8682a" stroke-width="3"/><path d="M-92,-120 L-75,-150 L-58,-120 Z" fill="#3a8ac8" stroke="#1f4a7a" stroke-width="3"/><rect x="64" y="-120" width="22" height="120" fill="#e8c890" stroke="#a8682a" stroke-width="3"/><path d="M58,-120 L75,-150 L92,-120 Z" fill="#3a8ac8" stroke="#1f4a7a" stroke-width="3"/><path d="M-12,0 L-12,-26 C-12,-40 12,-40 12,-26 L12,0 Z" fill="#7a4a22"/></g>`;
   } else {
     for (let i = 0; i < 5; i++) s += mountain(140 + i * 220 + rnd() * 40, 250 + rnd() * 30, 300, 170 + rnd() * 60, '#5a1c22');
     put((x, y) => `<path d="M${x - 16},${y} L${x - 4},${y - 50} L${x + 6},${y - 30} L${x + 18},${y} Z" fill="#4a1420" stroke="#2a0d18" stroke-width="2.5" stroke-linejoin="round"/>`, 30);

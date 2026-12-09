@@ -47,7 +47,7 @@ describe('שמירה', () => {
     expect(s.heroLvl).toBe(50);
     expect(s.units.sword).toEqual({ lvl: 30, count: 0 });
     expect(s.stars[0]).toBe(3);
-    expect(s.stars.length).toBe(48);
+    expect(s.stars.length).toBe(63);
     expect(s.inv.length).toBe(0);
   });
 });

@@ -1,13 +1,15 @@
 // מחנה - מסך הבית
 import Phaser from 'phaser';
-import { G, W, L, R, go, persist, setupScene } from '../core';
+import { G, W, L, R, go, persist, setupScene, fmt } from '../core';
 import { img } from '../art/svg';
 import { Puppet } from '../art/puppet';
 import { Scenery } from '../ui/scenery';
-import { button, topBar, txt, C, roundBtn, nine, modal, type Modal, toast } from '../ui/widgets';
-import { claimableCount } from '../game/economy';
+import { button, topBar, txt, C, roundBtn, nine, modal, type Modal, toast, pressable, slider } from '../ui/widgets';
+import { claimableCount, dayKey } from '../game/economy';
+import { challengeUnlocked, currentStreak, todayChallenge, challengeRewards, MODIFIERS } from '../game/modes';
+import { REGIONS, CAMPAIGN_END } from '../game/data';
 import { audio } from '../audio';
-import { openBackupDialog, confirmDialog } from '../platform';
+import { openBackupDialog, confirmDialog, backupBeforeReset } from '../platform';
 import { newSave } from '../game/save';
 
 export class HomeScene extends Phaser.Scene {
@@ -64,6 +66,7 @@ export class HomeScene extends Phaser.Scene {
       this.tweens.add({ targets: badge, scale: 1.15, duration: 500, yoyo: true, repeat: -1 });
     }
     roundBtn(this, L(58), 172, 'round_dark', 'ic_gear', 68, () => this.openSettings());
+    this.dailyCard();
 
     this.setup();
     if (!G.save.tutorialDone) this.time.delayedCall(350, () => this.tutorial());
@@ -102,45 +105,145 @@ export class HomeScene extends Phaser.Scene {
 
   private openSettings() {
     const s = G.save;
-    const m: Modal = modal(this, 560, 470, 'הגדרות');
-    const row = (y: number, label: string, icon: string, get: () => boolean, set: (v: boolean) => void) => {
-      m.c.add(img(this, 200, y, icon, 0.8).setTint(0x5c3a1c));
-      m.c.add(txt(this, 160, y, label, 30, C.ink, { ox: 1, weight: '900' }));
-      const b = button(this, -130, y, 170, 64, '', get() ? 'green' : 'grey', () => {
-        set(!get());
+    const m: Modal = modal(this, 620, 540, 'הגדרות');
+    // שורת עוצמה: שם, מחוון, וכפתור השתקה
+    const volRow = (y: number, label: string, icon: string, muted: () => boolean, toggle: () => void, vol: () => number, setVol: (v: number) => void) => {
+      m.c.add(txt(this, 270, y, label, 28, C.ink, { ox: 1, weight: '900' }));
+      const mute = this.add.container(-240, y);
+      const draw = () => {
+        mute.removeAll(true);
+        mute.add(img(this, 0, 0, muted() ? 'round_red' : 'round_blue', 0.58));
+        mute.add(img(this, 0, 0, muted() ? 'ic_mute' : icon, 0.62));
+      };
+      draw();
+      pressable(this, mute, 60, 60, () => {
+        toggle();
+        draw();
         persist();
-        m.close();
-        this.openSettings();
       });
-      b.setLabel(get() ? 'פועל' : 'כבוי');
-      m.c.add(b);
+      m.c.add(mute);
+      m.c.add(
+        slider(this, 10, y, 260, vol(), (v) => setVol(v), () => {
+          persist();
+          audio.play('click');
+        }),
+      );
     };
-    row(-95, 'מוזיקה', 'ic_music', () => s.settings.music, (v) => {
-      s.settings.music = v;
-      audio.setMusic(v);
+    volRow(-130, 'מוזיקה', 'ic_music', () => !s.settings.music, () => {
+      s.settings.music = !s.settings.music;
+      audio.setMusic(s.settings.music);
+    }, () => s.settings.musicVol, (v) => {
+      s.settings.musicVol = v;
+      audio.setVolumes(s.settings.musicVol, s.settings.sfxVol);
     });
-    row(-15, 'צלילים', 'ic_sound', () => s.settings.sfx, (v) => {
-      s.settings.sfx = v;
-      audio.sfxOn = v;
+    volRow(-50, 'צלילים', 'ic_sound', () => !s.settings.sfx, () => {
+      s.settings.sfx = !s.settings.sfx;
+      audio.sfxOn = s.settings.sfx;
+    }, () => s.settings.sfxVol, (v) => {
+      s.settings.sfxVol = v;
+      audio.setVolumes(s.settings.musicVol, s.settings.sfxVol);
     });
     m.c.add(
-      button(this, 0, 75, 400, 70, 'קוד גיבוי', 'blue', () => {
+      button(this, 0, 50, 440, 74, 'ייצוא וייבוא התקדמות', 'blue', () => {
         m.close();
         openBackupDialog(() => this.scene.restart());
-      }, { size: 30 }),
+      }, { size: 28, icon: 'ic_download' }),
     );
+    m.c.add(txt(this, 0, 104, 'קוד או קובץ גיבוי, להעברה בין מכשירים ולשמירה בצד', 17, '#8a6a3a', { weight: '700' }));
     m.c.add(
-      button(this, 0, 160, 400, 70, 'איפוס התקדמות', 'red', () => {
+      button(this, 0, 170, 440, 70, 'איפוס התקדמות', 'red', () => {
         m.close();
-        confirmDialog('איפוס התקדמות', 'כל ההתקדמות תימחק ולא ניתן יהיה לשחזר אותה. להמשיך?', 'אפס הכול', () => {
+        confirmDialog('איפוס התקדמות', 'כל ההתקדמות תימחק. עותק אחרון נשמר במכשיר ליתר ביטחון, אבל מומלץ לייצא קוד גיבוי קודם. להמשיך?', 'אפס הכול', () => {
+          backupBeforeReset();
           const settings = { ...G.save.settings };
           G.save = newSave();
           G.save.settings = settings;
           persist();
           this.scene.restart();
         });
-      }, { size: 30 }),
+      }, { size: 28 }),
     );
+  }
+
+  /** כרטיס האתגר היומי במחנה */
+  private dailyCard() {
+    const s = G.save;
+    const open = challengeUnlocked(s);
+    const x = L(124);
+    const y = 280;
+    const c = this.add.container(x, y);
+    c.add(nine(this, 0, 0, 'panel_wood', 196, 104, 22));
+    c.add(img(this, 58, -4, open ? 'ic_calendar' : 'lock', open ? 1 : 0.8));
+    c.add(txt(this, 26, -18, 'אתגר יומי', 23, C.gold, { ox: 1, weight: '900' }));
+    if (!open) {
+      c.add(txt(this, 26, 16, `אחרי שלב ${CAMPAIGN_END}`, 17, C.cream, { ox: 1, weight: '700' }));
+    } else {
+      const streak = currentStreak(s);
+      const done = s.challenge.day === dayKey(new Date()) && s.challenge.rewarded;
+      c.add(img(this, 6, 16, 'ic_flame', 0.5));
+      c.add(txt(this, -10, 16, done ? `הושלם · רצף ${streak}` : `רצף ${streak}`, 17, C.cream, { ox: 1, weight: '700' }));
+      if (!done) {
+        const dot = img(this, -92, -46, 'round_red', 0.3);
+        c.add(dot);
+        this.tweens.add({ targets: dot, scale: dot.scale * 1.25, duration: 520, yoyo: true, repeat: -1 });
+      }
+    }
+    pressable(this, c, 196, 104, () => {
+      if (!open) {
+        audio.play('error');
+        toast(this, `האתגר היומי נפתח אחרי ניצחון בשלב ${CAMPAIGN_END}`);
+        return;
+      }
+      this.openDaily();
+    });
+  }
+
+  private openDaily() {
+    const s = G.save;
+    const ch = todayChallenge(s);
+    const mod = MODIFIERS[ch.modifier];
+    const m = modal(this, 680, 560, 'אתגר יומי');
+    const c = m.c;
+    c.add(txt(this, 0, -200, `${ch.name} · ${REGIONS[ch.region]}`, 24, '#8a6a3a', { weight: '900' }));
+    c.add(nine(this, 0, -132, 'panel_row', 600, 84, 16));
+    c.add(img(this, 262, -132, mod.icon, 0.85));
+    c.add(txt(this, 226, -148, mod.name, 26, '#8a1c1c', { ox: 1, weight: '900' }));
+    c.add(txt(this, 226, -114, mod.desc, 19, C.brown, { ox: 1, weight: '700' }));
+    // אויבים
+    const counts = new Map<string, number>();
+    for (const w of ch.level.waves) for (const g of w) counts.set(g.kind, (counts.get(g.kind) ?? 0) + g.count);
+    const kinds = [...counts.keys()];
+    const step = Math.min(90, 460 / Math.max(1, kinds.length - 1));
+    kinds.forEach((k, j) => {
+      const ex = 230 - j * step;
+      c.add(img(this, ex, -46, `${k}_head`, 0.72));
+      c.add(txt(this, ex, -20, `×${counts.get(k)}`, 18, C.ink, { weight: '900' }));
+    });
+    // תוצאות ורצף
+    const today = s.challenge.day === dayKey(new Date());
+    const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    const stat = (x: number, label: string, value: string) => {
+      c.add(nine(this, x, 46, 'panel_card', 180, 74, 14));
+      c.add(txt(this, x, 30, label, 16, '#f0d9a8', { weight: '700' }));
+      c.add(txt(this, x, 58, value, 22, C.cream, { weight: '900' }));
+    };
+    const streak = currentStreak(s);
+    stat(200, 'רצף ימים', `${streak}`);
+    stat(0, 'היום', today && s.challenge.dayStars > 0 ? `${s.challenge.dayStars} כוכבים · ${mmss(s.challenge.dayTime)}` : 'עוד לא');
+    stat(-200, 'שיא', s.challenge.bestStars > 0 ? `${s.challenge.bestStars} כוכבים · ${mmss(s.challenge.bestTime)}` : '—');
+    // פרס
+    if (today && s.challenge.rewarded) {
+      c.add(txt(this, 0, 122, 'הפרס של היום התקבל · אפשר לשחק שוב לשיפור התוצאה', 19, '#2a7a2a', { weight: '900' }));
+    } else {
+      const r = challengeRewards(ch, streak + 1);
+      c.add(txt(this, 230, 122, 'פרס:', 21, C.brown, { ox: 1, weight: '900' }));
+      c.add(img(this, 150, 122, 'coin', 0.55));
+      c.add(txt(this, 128, 122, fmt(r.gold), 21, C.ink, { ox: 1, weight: '900' }));
+      c.add(img(this, 20, 122, 'gem', 0.52));
+      c.add(txt(this, -2, 122, String(r.gems), 21, C.ink, { ox: 1, weight: '900' }));
+      c.add(txt(this, -70, 122, 'כל החיילים חוזרים מהקרב', 17, '#8a6a3a', { ox: 1, weight: '700' }));
+    }
+    c.add(button(this, 0, 206, 300, 80, 'התחל', 'orange', () => go(this, 'Battle', { mode: 'daily' }), { size: 40 }));
   }
 
   private tutorial() {

@@ -10,7 +10,9 @@ html, body {
   margin: 0; height: 100%; overflow: hidden; background: #2b1a10;
   font-family: 'Rubik', Arial, sans-serif; color: #fff6dc;
   user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none;
+  -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
 }
+canvas { touch-action: none; outline: none; }
 /* מסגרת עץ מצוירת סביב המשחק */
 body {
   background:

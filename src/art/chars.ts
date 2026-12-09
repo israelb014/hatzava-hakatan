@@ -140,7 +140,7 @@ const leg = (pants: string, boot: string) =>
   `<path d="M-5.5,-1 L5.5,-1 L5.5,9 L-5.5,9 Z" fill="${pants}" ${st()}/>` + `<path d="M-5.8,7.5 L5.6,7.5 L9.5,13.5 L-5.8,13.5 Z" fill="${boot}" ${st()}/>`;
 const boneLeg = (c: string) => `<rect x="-2" y="-1" width="4" height="12" rx="2" fill="${c}" ${st(2.4)}/><ellipse cx="2" cy="12.5" rx="5.5" ry="2.6" fill="${c}" ${st(2.4)}/>`;
 
-function arm(sleeve: string, skin: string, pad?: string, thick = 1): string {
+function arm(sleeve: string, _skin: string, pad?: string, thick = 1): string {
   const t = 4.6 * thick;
   return (
     `<path d="M${-t},-3 C${-t},-7 ${t},-7 ${t},-3 L${t - 0.6},13 L${-t + 0.6},13 Z" fill="${sleeve}" ${st()}/>` +
@@ -423,6 +423,126 @@ function looks(): Record<string, { def: Omit<CharDef, 'key'>; look: Look }> {
         arm: arm('#8a2a22', '#8a2a22', '#3a2230', 1.4),
         weapon: W.flameSword(),
         cape: cape('#2a1a22'),
+      },
+    },
+    // ----- יחידות חדשות (מדבר הסופות) -----
+    sniper: {
+      def: { scale: 1.2, tex: 2.5, style: 'shoot', armRest: -40 },
+      look: {
+        skin: SKIN,
+        head:
+          headBase(SKIN, 'none') + eyeCute('#1f4a3a') + brows() + mouth(false) +
+          `<path d="M-26,-10 C-32,-50 14,-58 26,-30 C30,-22 28,-14 25,-10 C22,-22 16,-30 6,-31 C-4,-31 -10,-26 -12,-16 L-12,-4 C-20,-4 -25,-6 -26,-10 Z" fill="#2f6a58" ${st()}/>` +
+          `<path d="M-14,-46 C-2,-50 14,-46 22,-36" stroke="#5fa48a" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>` +
+          `<path d="M-12,-6 C-4,-1 14,-1 24,-8 L24,-2 C14,4 -4,4 -12,-1 Z" fill="#8a5a2c" ${st(2.4)}/>`,
+        body: torso('#3f7a64', 'tunic', '#5c3a1c') + `<path d="M-13,-25 L10,-4" stroke="#8a5a2c" stroke-width="4"/><rect x="-18" y="-24" width="7" height="16" rx="2" fill="#a8743c" ${st(2)}/>`,
+        leg: leg('#4a4436', '#3a2a1c'),
+        arm: arm('#3f7a64', SKIN),
+        weapon:
+          `<g transform="translate(0,15) rotate(8)"><rect x="-14" y="-3" width="46" height="6" rx="2.5" fill="#7a4a22" ${st(2.4)}/>` +
+          `<path d="M24,-20 Q34,0 24,20" fill="none" stroke="${O}" stroke-width="7" stroke-linecap="round"/><path d="M24,-20 Q34,0 24,20" fill="none" stroke="#c9d3dc" stroke-width="3.4" stroke-linecap="round"/>` +
+          `<path d="M24,-20 L10,0 L24,20" fill="none" stroke="#f4efe0" stroke-width="1.3"/><path d="M30,-2 L44,0 L30,2 Z" fill="#e9f1f7" ${st(1.6)}/></g>`,
+      },
+    },
+    guardian: {
+      def: { scale: 1.3, tex: 2.6, style: 'thrust', armRest: -6, wide: 1.1 },
+      look: {
+        skin: SKIN,
+        head: knightHead(SKIN, '#e8c45a', '#f4f4f4', '#8a5a1c'),
+        body: torso('#e0b84a', 'plate', '#7a3a1c', 1.1),
+        leg: leg('#6b4a22', '#c9a04a'),
+        arm: arm('#e0b84a', SKIN, '#f2d27a'),
+        weapon:
+          `<g transform="translate(6,12)"><path d="M-14,-30 L14,-30 C16,-6 14,16 0,30 C-14,16 -16,-6 -14,-30 Z" fill="#3f6fc0" ${st(3.2)}/>` +
+          `<path d="M-9,-25 L9,-25 C10,-6 9,10 0,22 C-9,10 -10,-6 -9,-25 Z" fill="none" stroke="#f2c230" stroke-width="2.6"/>` +
+          `<path d="M0,-17 L0,12 M-7,-6 L7,-6" stroke="#f2c230" stroke-width="3.6" stroke-linecap="round"/></g>`,
+      },
+    },
+    drummer: {
+      def: { scale: 1.15, tex: 2.5, style: 'cast', armRest: -40 },
+      look: {
+        skin: SKIN,
+        head:
+          headBase(SKIN) + eyeCute() + brows(O, false) + mouth() + blush +
+          `<path d="M-20,-30 L-17,-62 L19,-62 L22,-30 C10,-35 -8,-35 -20,-30 Z" fill="#c9302c" ${st()}/>` +
+          `<rect x="-19" y="-36" width="41" height="8" rx="3" fill="#2b2b33" ${st(2.4)}/><path d="M-17,-58 L19,-58" stroke="#f2c230" stroke-width="3"/>` +
+          `<path d="M2,-62 C-4,-74 8,-80 8,-66" fill="#f4f4f4" ${st(2.4)}/>`,
+        body:
+          torso('#2f5aa8', 'tunic', '#f2c230') +
+          `<g transform="translate(2,-8)"><ellipse cx="0" cy="-8" rx="13" ry="4.5" fill="#f4efe0" ${st(2.4)}/><path d="M-13,-8 L-13,8 C-13,12 13,12 13,8 L13,-8" fill="#d8402c" ${st(2.6)}/>` +
+          `<path d="M-13,-2 L-6,8 L0,-2 L6,8 L13,-2" fill="none" stroke="#f2c230" stroke-width="2"/></g>`,
+        leg: leg('#f4efe0', '#2b2b33'),
+        arm: arm('#2f5aa8', SKIN, '#f2c230'),
+        weapon: `<g transform="translate(0,15) rotate(-20)"><rect x="-2" y="-2" width="30" height="4" rx="2" fill="#e9c488" ${st(2)}/><circle cx="29" cy="0" r="4.5" fill="#f4efe0" ${st(2)}/></g>`,
+      },
+    },
+    // ----- אויבי מדבר הסופות -----
+    scorp: {
+      def: { scale: 1.0, tex: 2.2, style: 'thrust', armRest: -14 },
+      look: {
+        skin: '#d08a3a',
+        head:
+          headBase('#d08a3a', 'none') + evilEyes('#2b0d0d') +
+          `<path d="M-24,-20 C-26,-46 24,-48 24,-22 C14,-30 -12,-30 -24,-20 Z" fill="#a8602a" ${st()}/>` +
+          `<path d="M-14,-38 L-12,-30 M0,-41 L0,-32 M13,-38 L11,-30" stroke="${O}" stroke-width="2"/>` +
+          `<path d="M4,-8 L1,0 M17,-8 L20,0" stroke="${O}" stroke-width="3" stroke-linecap="round"/>`,
+        body: torso('#d08a3a', 'bare', '#7a4a1c', 0.85) + `<path d="M-12,-20 L12,-20 M-13,-13 L13,-13" stroke="#a8602a" stroke-width="2.4"/>`,
+        leg: leg('#b8702e', '#7a4a1c'),
+        arm: arm('#d08a3a', '#d08a3a'),
+        weapon: `<g transform="translate(0,15) rotate(-20)"><path d="M0,-4 C12,-14 26,-12 30,-2 L18,-2 C22,2 22,6 18,8 C26,10 20,18 10,12 C4,10 0,6 0,4 Z" fill="#a8602a" ${st(2.4)}/></g>`,
+        cape: `<path d="M-6,4 C-22,8 -30,-8 -24,-22 C-20,-32 -8,-34 -4,-26" fill="none" stroke="${O}" stroke-width="10" stroke-linecap="round"/><path d="M-6,4 C-22,8 -30,-8 -24,-22 C-20,-32 -8,-34 -4,-26" fill="none" stroke="#c97a32" stroke-width="5.5" stroke-linecap="round"/><path d="M-4,-26 L4,-34 L-2,-20 Z" fill="#3a1a0d" ${st(2)}/>`,
+      },
+    },
+    shaman: {
+      def: { scale: 1.2, tex: 2.5, style: 'cast', armRest: -28 },
+      look: {
+        skin: '#9a6a44',
+        head:
+          headBase('#9a6a44') + evilEyes('#5ff0e0') +
+          `<path d="M-2,-11 C0,10 22,10 24,-12 C16,-6 8,-7 -2,-11 Z" fill="#3a3a44" ${st(2.6)}/>` +
+          `<path d="M-25,-22 C-30,-50 26,-52 25,-24 C18,-30 -14,-32 -25,-22 Z" fill="#e8d4a8" ${st()}/><path d="M-22,-34 C-8,-42 12,-42 22,-34 M-24,-27 C-8,-35 12,-35 24,-28" stroke="#c9a06a" stroke-width="2.4" fill="none"/>` +
+          `<circle cx="0" cy="-36" r="4" fill="#5ff0e0" ${st(2)}/>`,
+        body: torso('#3a4f8a', 'robe', '#e0b040'),
+        leg: leg('#2b3a6a', '#1c2648'),
+        arm: arm('#3a4f8a', '#9a6a44'),
+        weapon: W.staff('#5ff0e0', -28),
+      },
+    },
+    golem: {
+      def: { scale: 1.9, tex: 3.4, style: 'smash', armRest: -12, wide: 1.3 },
+      look: {
+        skin: '#d4a464',
+        head:
+          `<path d="M-22,-4 L-25,-32 L-12,-42 L10,-43 L24,-32 L22,-4 L6,0 L-10,0 Z" fill="#d4a464" ${st()}/>` +
+          `<path d="M-22,-4 L-25,-32 L-12,-42 L-14,-20 L-10,0 Z" fill="#000" opacity=".14"/>` +
+          `<path d="M-2,-25 L10,-23 M13,-23 L21,-25" stroke="#ff8a1e" stroke-width="5" stroke-linecap="round"/>` +
+          `<path d="M-16,-36 L-8,-28 L-12,-20 M14,-38 L8,-30" stroke="#a87a44" stroke-width="2.4" fill="none"/><path d="M4,-10 L16,-11" stroke="${O}" stroke-width="3" stroke-linecap="round"/>`,
+        body: torso('#d4a464', 'bare', '#8a6a3a', 1.25) + `<path d="M-10,-22 L-2,-14 L-6,-6 M8,-24 L4,-16" stroke="#a87a44" stroke-width="2.4" fill="none"/><circle cx="2" cy="-15" r="3.5" fill="#ff8a1e" opacity=".8"/>`,
+        leg: leg('#b88a4a', '#8a6a3a'),
+        arm: arm('#d4a464', '#d4a464', '#c49454', 1.4),
+        weapon: `<g transform="translate(0,16)"><path d="M-10,-6 L8,-10 L14,2 L6,12 L-9,10 L-13,0 Z" fill="#c49454" ${st(2.6)}/><path d="M-4,-4 L4,4" stroke="#a87a44" stroke-width="2"/></g>`,
+      },
+    },
+    sultan: {
+      def: { scale: 3.2, tex: 5, style: 'swing', armRest: -22, floats: true, wide: 1.25 },
+      look: {
+        skin: '#5aa0e0',
+        head:
+          headBase('#5aa0e0', 'point') +
+          `<path d="M-1,-26 L11,-20 L1,-15 Z" fill="#ffd23e"/><path d="M23,-26 L12,-20 L21,-15 Z" fill="#ffd23e"/><path d="M-1,-26 L11,-20 L1,-15 Z M23,-26 L12,-20 L21,-15 Z" fill="none" ${st(1.8)}/>` +
+          `<path d="M-1,-29 L10,-25 M13,-25 L24,-29" stroke="${O}" stroke-width="3.6" stroke-linecap="round"/>` +
+          `<path d="M2,-10 C6,-6 10,-6 12,-9 C14,-6 18,-6 22,-10" stroke="${O}" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+          `<path d="M6,-6 C8,10 16,16 14,22 C20,14 18,2 16,-6 Z" fill="#2b2b44" ${st(2.4)}/>` +
+          `<path d="M-27,-22 C-34,-56 30,-60 27,-24 C30,-36 16,-44 0,-44 C-16,-44 -28,-36 -27,-22 Z" fill="#f4f0e4" ${st()}/>` +
+          `<path d="M-26,-30 C-10,-40 12,-40 27,-31" stroke="#d8c8a0" stroke-width="2.6" fill="none"/>` +
+          `<path d="M0,-58 C-4,-66 4,-72 6,-62" fill="#d8402c" ${st(2.2)}/><path d="M-4,-50 L0,-44 L4,-50 L0,-56 Z" fill="#d8402c" ${st(2)}/><circle cx="0" cy="-48" r="2.6" fill="#ffd23e"/>`,
+        body: torso('#3a6ac8', 'wisp', '#f2c230', 1.2) + `<path d="M-10,-18 L12,-18" stroke="#f2c230" stroke-width="3"/><circle cx="1" cy="-12" r="3.6" fill="#d8402c" ${st(1.8)}/>`,
+        leg: '',
+        arm: arm('#5aa0e0', '#5aa0e0', '#f2c230', 1.35),
+        weapon:
+          `<g transform="translate(0,15) rotate(-40)"><rect x="-10" y="-2.4" width="12" height="4.8" rx="2" fill="#5a3a1c" ${st(2)}/>` +
+          `<path d="M2,-4 C16,-8 34,-8 46,-18 C44,-2 30,6 2,4 Z" fill="#eef4f8" ${st(2.6)}/><rect x="0" y="-8" width="5" height="16" rx="2" fill="#f2c230" ${st(2.2)}/></g>`,
+        cape: cape('#c9302c'),
       },
     },
   };

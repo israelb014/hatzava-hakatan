@@ -22,12 +22,42 @@ export interface Save {
   daily: { day: string; quests: QuestProgress[]; counters: Record<string, number> };
   ach: Record<string, number>;
   stats: Record<string, number>;
-  settings: { music: boolean; sfx: boolean };
+  /** music / sfx = לא מושתק (השדות מגרסה 1). musicVol / sfxVol = עוצמה 0..1 (נוספו בגרסת שמירה 3) */
+  settings: { music: boolean; sfx: boolean; musicVol: number; sfxVol: number };
   tutorialDone: boolean;
+  /** מצב קשה: התקדמות וכוכבים נפרדים, לעולם לא נוגעים ב-stars (נוסף בגרסת שמירה 3) */
+  hard: { stars: number[] };
+  /** אתגר יומי (נוסף בגרסת שמירה 3) */
+  challenge: ChallengeState;
+}
+
+export interface ChallengeState {
+  /** היום האחרון שבו הושלם האתגר (dayKey) */
+  lastDone: string;
+  /** רצף ימים רצופים */
+  streak: number;
+  bestStreak: number;
+  /** כמה אתגרים הושלמו בסך הכול */
+  total: number;
+  /** התוצאה הטובה ביותר היום */
+  day: string;
+  dayStars: number;
+  dayTime: number;
+  /** הפרס של היום כבר התקבל */
+  rewarded: boolean;
+  /** השיא בכל הזמנים */
+  bestStars: number;
+  bestTime: number;
 }
 
 export const SAVE_KEY = 'hatzava-hakatan-save-v1';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+/** מפתח הגיבוי של השמירה הגולמית לפני המרה מגרסת שמירה v (לעולם לא נדרס) */
+export const backupKey = (v: number) => `${SAVE_KEY}_backup_v${v}`;
+
+export function newChallenge(): ChallengeState {
+  return { lastDone: '', streak: 0, bestStreak: 0, total: 0, day: '', dayStars: 0, dayTime: 0, rewarded: false, bestStars: 0, bestTime: 0 };
+}
 const CODE_PREFIX = 'HK1.';
 
 export function newSave(): Save {
@@ -55,13 +85,32 @@ export function newSave(): Save {
     daily: { day: '', quests: [], counters: {} },
     ach: {},
     stats: {},
-    settings: { music: true, sfx: true },
+    settings: { music: true, sfx: true, musicVol: 0.8, sfxVol: 0.9 },
     tutorialDone: false,
+    hard: { stars: new Array(LEVEL_COUNT).fill(0) },
+    challenge: newChallenge(),
   };
 }
 
+/**
+ * המרת שמירה ישנה לגרסה הנוכחית, צעד אחר צעד. שדות קיימים לעולם אינם משנים שם או צורה;
+ * שדות חדשים מקבלים ערכי ברירת מחדל ב-sanitize.
+ *  v1 -> v2: נוסף reserve (מילואים); חיילים שחורגים מהקיבולת עוברים אליו (fitArmy)
+ *  v2 -> v3: נוספו hard, challenge, settings.musicVol/sfxVol; מערך stars הוארך מ-48 ל-63
+ */
+export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
+  const r = { ...raw };
+  const v = typeof r.v === 'number' ? r.v : 1;
+  if (v < 3) {
+    // אין צורך לשנות שדות קיימים: כל השדות החדשים מתווספים עם ברירות מחדל
+    r.v = 3;
+  }
+  return r;
+}
+
 /** משלים שדות חסרים ומוודא שהמבנה תקין (גם לשמירות ישנות / קודי גיבוי) */
-export function sanitize(raw: unknown): Save {
+export function sanitize(raw0: unknown): Save {
+  const raw = raw0 && typeof raw0 === 'object' ? migrate(raw0 as Record<string, unknown>) : raw0;
   const base = newSave();
   if (!raw || typeof raw !== 'object') return base;
   const r = raw as Partial<Save>;
@@ -96,8 +145,25 @@ export function sanitize(raw: unknown): Save {
   }
   if (r.ach && typeof r.ach === 'object') s.ach = { ...r.ach };
   if (r.stats && typeof r.stats === 'object') s.stats = { ...r.stats };
-  if (r.settings) s.settings = { music: r.settings.music !== false, sfx: r.settings.sfx !== false };
+  const vol = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
+  if (r.settings) s.settings = { music: r.settings.music !== false, sfx: r.settings.sfx !== false, musicVol: vol(r.settings.musicVol, 0.8), sfxVol: vol(r.settings.sfxVol, 0.9) };
   s.tutorialDone = !!r.tutorialDone;
+  if (r.hard && Array.isArray(r.hard.stars)) for (let i = 0; i < LEVEL_COUNT; i++) s.hard.stars[i] = num(r.hard.stars[i], 0, 0, 3);
+  if (r.challenge && typeof r.challenge === 'object') {
+    const c = r.challenge;
+    s.challenge = {
+      lastDone: String(c.lastDone ?? ''),
+      streak: num(c.streak, 0),
+      bestStreak: num(c.bestStreak, 0),
+      total: num(c.total, 0),
+      day: String(c.day ?? ''),
+      dayStars: num(c.dayStars, 0, 0, 3),
+      dayTime: num(c.dayTime, 0),
+      rewarded: !!c.rewarded,
+      bestStars: num(c.bestStars, 0, 0, 3),
+      bestTime: num(c.bestTime, 0),
+    };
+  }
   fitArmy(s);
   return s;
 }
@@ -166,8 +232,8 @@ export function importCode(code: string): Save | null {
     const body = rest.slice(dot + 1);
     if (checksum(body) !== sum) return null;
     const obj = JSON.parse(fromB64(body));
-    // קודים מגרסת שמירה 1 מתקבלים ומומרים
-    if (!obj || typeof obj !== 'object' || (obj.v !== 1 && obj.v !== 2)) return null;
+    // קודים מכל גרסאות השמירה הקודמות מתקבלים ומומרים
+    if (!obj || typeof obj !== 'object' || typeof obj.v !== 'number' || obj.v < 1 || obj.v > SAVE_VERSION) return null;
     return sanitize(obj);
   } catch {
     return null;
@@ -180,14 +246,46 @@ export interface Storage {
   removeItem(k: string): void;
 }
 
-export function loadSave(st: Storage): Save {
+export interface LoadResult {
+  save: Save;
+  /** גרסת השמירה שנטענה (0 = אין שמירה) */
+  fromVersion: number;
+}
+
+/**
+ * טוען את השמירה. לפני המרה מגרסה ישנה, השמירה הגולמית מועתקת למפתח גיבוי
+ * (רק אם עוד אין שם גיבוי - הגיבוי הראשון לעולם לא נדרס).
+ * שמירה שלא ניתן לקרוא לא נמחקת: היא נשמרת בגיבוי ומתחילים משחק חדש.
+ */
+export function loadSaveFull(st: Storage): LoadResult {
+  let raw: string | null = null;
   try {
-    const raw = st.getItem(SAVE_KEY);
-    if (!raw) return newSave();
-    return sanitize(JSON.parse(raw));
+    raw = st.getItem(SAVE_KEY);
   } catch {
-    return newSave();
+    return { save: newSave(), fromVersion: 0 };
   }
+  if (!raw) return { save: newSave(), fromVersion: 0 };
+  let obj: Record<string, unknown> | null = null;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    obj = null;
+  }
+  const v = obj && typeof obj.v === 'number' ? obj.v : 0;
+  if (v < SAVE_VERSION) {
+    try {
+      const key = backupKey(v);
+      if (st.getItem(key) === null) st.setItem(key, raw);
+    } catch {
+      /* אין מקום לגיבוי - ממשיכים בכל זאת, השמירה המקורית עדיין קיימת */
+    }
+  }
+  if (!obj || typeof obj !== 'object') return { save: newSave(), fromVersion: 0 };
+  return { save: sanitize(obj), fromVersion: v };
+}
+
+export function loadSave(st: Storage): Save {
+  return loadSaveFull(st).save;
 }
 
 export function storeSave(st: Storage, s: Save): void {

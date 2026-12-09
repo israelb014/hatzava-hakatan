@@ -11,6 +11,9 @@ class AudioEngine {
   private nextNote = 0;
   private step = 0;
   private mode: 'camp' | 'battle' | 'boss' = 'camp';
+  private region = 0;
+  private musicVol = 0.8;
+  private sfxVol = 0.9;
   sfxOn = true;
   musicOn = true;
 
@@ -21,10 +24,10 @@ class AudioEngine {
       const ctx = new AC();
       this.ctx = ctx;
       this.sfxGain = ctx.createGain();
-      this.sfxGain.gain.value = 0.5;
+      this.sfxGain.gain.value = 0.55 * this.sfxVol;
       this.sfxGain.connect(ctx.destination);
       this.musicGain = ctx.createGain();
-      this.musicGain.gain.value = 0.16;
+      this.musicGain.gain.value = 0.18 * this.musicVol;
       this.musicGain.connect(ctx.destination);
       const len = ctx.sampleRate * 0.5;
       this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -166,10 +169,22 @@ class AudioEngine {
     }
   }
 
-  // ----- מוזיקת רקע פרוצדורלית -----
-  setMode(mode: 'camp' | 'battle' | 'boss') {
-    if (this.mode !== mode) {
+  /** עוצמת מוזיקה וצלילים (0..1) */
+  setVolumes(music: number, sfx: number) {
+    this.musicVol = music;
+    this.sfxVol = sfx;
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      this.musicGain.gain.setTargetAtTime(0.18 * music, t, 0.05);
+      this.sfxGain.gain.setTargetAtTime(0.55 * sfx, t, 0.05);
+    }
+  }
+
+  // ----- מוזיקת רקע פרוצדורלית, מנגינה נפרדת לכל עולם -----
+  setMode(mode: 'camp' | 'battle' | 'boss', region = 0) {
+    if (this.mode !== mode || this.region !== region) {
       this.mode = mode;
+      this.region = region;
       this.step = 0;
     }
   }
@@ -198,25 +213,69 @@ class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const N = (semi: number) => 220 * Math.pow(2, semi / 12);
-    // סולמות: מחנה - דו מז'ור פנטטוני, קרב - לה מינור
-    const camp = { tempo: 0.3, mel: [3, 7, 10, 12, 10, 7, 5, 7, 3, 5, 7, 10, 7, 5, 3, -1, 5, 8, 12, 15, 12, 8, 7, 8, 5, 7, 8, 12, 10, 7, 5, -1], bass: [-9, -9, -4, -4, -7, -7, -4, -2] };
-    const battle = { tempo: 0.2, mel: [0, 3, 7, 3, 0, 3, 8, 7, 0, 3, 7, 10, 8, 7, 5, 3, -2, 2, 5, 2, -2, 2, 7, 5, -4, 0, 3, 7, 5, 3, 2, -1], bass: [-12, -12, -12, -12, -14, -14, -16, -16] };
-    const boss = { tempo: 0.17, mel: [0, 1, 0, 6, 0, 1, 0, 7, 0, 1, 0, 6, 8, 7, 6, 1, -2, -1, -2, 4, -2, -1, -2, 5, 0, 1, 3, 6, 7, 6, 3, 1], bass: [-12, -12, -11, -11, -14, -14, -11, -6] };
-    const p = this.mode === 'camp' ? camp : this.mode === 'battle' ? battle : boss;
+    const p = this.mode === 'camp' ? SONGS.camp : this.mode === 'boss' ? (this.region === 4 ? SONGS.boss5 : SONGS.boss) : WORLD_SONGS[this.region] ?? SONGS.meadow;
     while (this.nextNote < ctx.currentTime + 0.25) {
-      const i = this.step % 32;
+      const i = this.step % p.mel.length;
       const d = this.nextNote - ctx.currentTime;
       const m = p.mel[i];
-      if (m >= 0 || this.mode !== 'camp') {
-        if (m !== -1) this.tone(N(m + (this.mode === 'camp' ? 12 : 12)), p.tempo * 1.7, 'triangle', 0.5, undefined, d, this.musicGain);
-      }
-      if (i % 4 === 0) this.tone(N(p.bass[(i / 4) | 0]), p.tempo * 3.6, 'sine', 0.75, undefined, d, this.musicGain);
-      if (this.mode !== 'camp' && i % 2 === 0) this.tone(N(p.bass[(i / 4) | 0] + 12), p.tempo * 0.6, 'square', 0.1, undefined, d, this.musicGain);
-      if (this.mode === 'camp' && i % 8 === 4) this.tone(N(p.bass[(i / 4) | 0] + 19), p.tempo * 3, 'sine', 0.22, undefined, d, this.musicGain);
+      const b = p.bass[Math.floor(i / 4) % p.bass.length];
+      if (m !== -1) this.tone(N(m + 12), p.tempo * p.len, p.lead, 0.5, undefined, d, this.musicGain);
+      if (i % 4 === 0) this.tone(N(b), p.tempo * 3.6, 'sine', 0.75, undefined, d, this.musicGain);
+      if (p.pulse && i % 2 === 0) this.tone(N(b + 12), p.tempo * 0.6, 'square', 0.1, undefined, d, this.musicGain);
+      if (p.bell && i % 8 === 4) this.tone(N(b + 19 + 12), p.tempo * 3, 'sine', 0.2, undefined, d, this.musicGain);
+      if (p.drum && i % 4 === 2) this.noiseAt(d, p.tempo);
       this.nextNote += p.tempo;
       this.step++;
     }
   }
+
+  /** תוף רך למוזיקה */
+  private noiseAt(delay: number, tempo: number) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const fl = ctx.createBiquadFilter();
+    fl.type = 'bandpass';
+    fl.frequency.value = 1800;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + tempo * 0.5);
+    src.connect(fl);
+    fl.connect(g);
+    g.connect(this.musicGain);
+    src.start(t);
+    src.stop(t + tempo * 0.6);
+  }
 }
+
+interface Song {
+  tempo: number;
+  len: number;
+  lead: OscillatorType;
+  pulse?: boolean;
+  bell?: boolean;
+  drum?: boolean;
+  mel: number[];
+  bass: number[];
+}
+
+// מנגינות מקוריות. -1 = שקט. המספרים הם חצאי טונים מעל לה (220Hz)
+const SONGS: Record<string, Song> = {
+  camp: { tempo: 0.3, len: 1.7, lead: 'triangle', bell: true, mel: [3, 7, 10, 12, 10, 7, 5, 7, 3, 5, 7, 10, 7, 5, 3, -1, 5, 8, 12, 15, 12, 8, 7, 8, 5, 7, 8, 12, 10, 7, 5, -1], bass: [-9, -9, -4, -4, -7, -7, -4, -2] },
+  // ממלכת האחו: מז'ור עליז
+  meadow: { tempo: 0.19, len: 1.6, lead: 'triangle', pulse: true, drum: true, mel: [3, 7, 10, 7, 12, 10, 7, 5, 3, 5, 7, 3, 0, 3, 5, -1, 8, 12, 15, 12, 10, 8, 7, 5, 3, 7, 5, 3, 0, 3, 3, -1], bass: [-9, -9, -4, -4, -2, -2, -9, -9] },
+  // יער האופל: דורי מסתורי
+  forest: { tempo: 0.22, len: 1.8, lead: 'triangle', pulse: true, mel: [0, 3, 7, 9, 7, 3, 2, 3, 0, 3, 5, 7, 5, 3, 2, -1, -2, 2, 5, 7, 9, 7, 5, 2, 0, 2, 3, 5, 3, 2, 0, -1], bass: [-12, -12, -10, -10, -14, -14, -12, -12] },
+  // פסגות הקרח: איטי עם פעמונים
+  ice: { tempo: 0.24, len: 2.2, lead: 'sine', bell: true, pulse: true, mel: [12, 7, 10, 7, 12, 14, 15, 14, 12, 10, 7, -1, 10, 7, 5, 3, 5, 7, 10, 12, 10, 7, 5, -1, 3, 5, 7, 10, 7, 5, 3, -1], bass: [-12, -12, -9, -9, -7, -7, -9, -9] },
+  // ארץ השדים: פריגי מהיר
+  demon: { tempo: 0.17, len: 1.4, lead: 'sawtooth', pulse: true, drum: true, mel: [0, 1, 4, 1, 0, 1, 7, 6, 0, 1, 4, 5, 4, 1, 0, -1, -2, 1, 4, 7, 8, 7, 4, 1, 0, 1, 0, -2, 0, 1, 0, -1], bass: [-12, -12, -11, -11, -12, -12, -16, -16] },
+  // מדבר הסופות: סולם חיג'אז
+  desert: { tempo: 0.2, len: 1.6, lead: 'triangle', pulse: true, drum: true, mel: [0, 1, 4, 5, 7, 5, 4, 1, 0, 1, 4, 5, 4, 1, 0, -1, 7, 8, 11, 12, 11, 8, 7, 5, 4, 5, 4, 1, 0, 1, 0, -1], bass: [-12, -12, -11, -11, -7, -7, -12, -12] },
+  boss: { tempo: 0.17, len: 1.6, lead: 'triangle', pulse: true, drum: true, mel: [0, 1, 0, 6, 0, 1, 0, 7, 0, 1, 0, 6, 8, 7, 6, 1, -2, -1, -2, 4, -2, -1, -2, 5, 0, 1, 3, 6, 7, 6, 3, 1], bass: [-12, -12, -11, -11, -14, -14, -11, -6] },
+  boss5: { tempo: 0.16, len: 1.5, lead: 'sawtooth', pulse: true, drum: true, mel: [0, 1, 4, 1, 7, 8, 7, 4, 0, 1, 4, 5, 7, 5, 4, 1, 12, 11, 8, 7, 8, 7, 5, 4, 5, 4, 1, 0, 1, 0, -1, -1], bass: [-12, -12, -11, -11, -7, -7, -11, -12] },
+};
+const WORLD_SONGS: Song[] = [SONGS.meadow, SONGS.forest, SONGS.ice, SONGS.demon, SONGS.desert];
 
 export const audio = new AudioEngine();

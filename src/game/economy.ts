@@ -11,28 +11,25 @@ import {
   MAX_SKILL_LEVEL,
   RARITY_MULT,
   LEVEL_COUNT,
-  LEVELS_PER_REGION,
   levelDef,
   ENEMIES,
   UNIT_SLOTS,
   capacityFor,
+  isBossLevelN,
+  regionOf,
+  type LevelDef,
+  CAMPAIGN_END,
 } from './data';
 import { type Save, armySlots } from './save';
+import { track } from './quests';
+export type { Save };
 
 export { armySlots };
 
-export type Rng = () => number;
+import type { Rng } from './rng';
+export type { Rng };
 
-export function mulberry32(seed: number): Rng {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { mulberry32 } from './rng';
 
 /** מכפיל הפרסים - המשחק מעט קל יותר ממשחק חינמי טיפוסי */
 export const REWARD_MULT = 1.5;
@@ -133,7 +130,8 @@ export function upgradeCost(id: UnitId, lvl: number): { gold: number; gems: numb
 }
 
 export function isUnlocked(s: Save, id: UnitId): boolean {
-  return s.heroLvl >= UNITS[id].unlock;
+  const d = UNITS[id];
+  return s.heroLvl >= d.unlock && (!d.unlockStage || s.stars[d.unlockStage - 1] > 0);
 }
 
 export function canRecruit(s: Save, id: UnitId): boolean {
@@ -211,8 +209,8 @@ export function totalPower(s: Save): number {
   return Math.round(p);
 }
 
-export function recommendedPower(n: number): number {
-  const lv = levelDef(n);
+export function recommendedPower(n: number, def?: LevelDef): number {
+  const lv = def ?? levelDef(n);
   let p = 0;
   for (const w of lv.waves)
     for (const g of w) {
@@ -264,11 +262,11 @@ export function makeItem(id: number, slot: Slot, rarity: number, lvl: number): I
 }
 
 export function isBossLevel(n: number): boolean {
-  return n % LEVELS_PER_REGION === 0;
+  return isBossLevelN(n);
 }
 
 export function rollRarity(n: number, minRarity: number, rng: Rng): number {
-  const region = Math.floor((n - 1) / LEVELS_PER_REGION);
+  const region = regionOf(n);
   const w = [56 - region * 9, 27, 11 + region * 4, 5 + region * 3, 1 + region * 2];
   let total = 0;
   for (let i = minRarity; i < 5; i++) total += Math.max(0, w[i]);
@@ -332,7 +330,19 @@ export function calcStars(win: boolean, heroHpPct: number, lostPct: number): num
 }
 
 export function isLevelUnlocked(s: Save, n: number): boolean {
-  return n === 1 || (n <= LEVEL_COUNT && s.stars[n - 2] > 0);
+  return n === 1 || (n >= 2 && n <= LEVEL_COUNT && s.stars[n - 2] > 0);
+}
+
+/** המערכה המקורית (48 שלבים) הושלמה - נפתחים העולם החמישי, מצב קשה והאתגר היומי */
+export function campaignDone(s: Save): boolean {
+  return s.stars[CAMPAIGN_END - 1] > 0;
+}
+
+/** השלב הרחוק ביותר שנוצח */
+export function highestCleared(s: Save): number {
+  let h = 0;
+  for (let n = 1; n <= LEVEL_COUNT; n++) if (s.stars[n - 1] > 0) h = n;
+  return h;
 }
 
 export function currentLevel(s: Save): number {
@@ -383,7 +393,8 @@ export interface BattleSummary {
   firstClear: boolean;
 }
 
-export function applyBattle(s: Save, n: number, o: BattleOutcome, rng: Rng = Math.random): BattleSummary {
+/** מעדכן את הצבא אחרי קרב (נופלים, חוזרים) ואת הסטטיסטיקה. מחזיר את מספר הכוכבים */
+export function settleArmy(s: Save, o: BattleOutcome, returnAll = false): { stars: number; fallen: number; returned: number } {
   let sent = 0;
   let fallen = 0;
   let returned = 0;
@@ -391,7 +402,7 @@ export function applyBattle(s: Save, n: number, o: BattleOutcome, rng: Rng = Mat
     const lost = Math.min(o.lost[id] ?? 0, s.units[id].count);
     sent += o.sent[id] ?? 0;
     fallen += lost;
-    const back = o.win ? Math.ceil(lost * RETURN_ON_WIN) : Math.floor(lost * RETURN_ON_LOSS);
+    const back = returnAll ? lost : o.win ? Math.ceil(lost * RETURN_ON_WIN) : Math.floor(lost * RETURN_ON_LOSS);
     returned += back;
     s.units[id].count -= lost - back;
   }
@@ -400,169 +411,32 @@ export function applyBattle(s: Save, n: number, o: BattleOutcome, rng: Rng = Mat
   track(s, 'potions', o.potionsUsed);
   track(s, 'battles', 1);
   const lostPct = sent > 0 ? fallen / sent : 0;
-  const stars = calcStars(o.win, o.heroHpPct, lostPct);
+  return { stars: calcStars(o.win, o.heroHpPct, lostPct), fallen, returned };
+}
+
+/** מחלק פרסים אחרי ניצחון */
+export function grantRewards(s: Save, rewards: Rewards): number {
+  s.gold += rewards.gold;
+  s.gems += rewards.gems;
+  track(s, 'wins', 1);
+  track(s, 'goldEarned', rewards.gold);
+  return addXp(s, rewards.xp);
+}
+
+export function applyBattle(s: Save, n: number, o: BattleOutcome, rng: Rng = Math.random): BattleSummary {
+  const { stars, fallen, returned } = settleArmy(s, o);
   if (!o.win) {
     return { win: false, stars: 0, rewards: { gold: 0, gems: 0, xp: 0 }, item: null, levelUps: 0, returned, fallen, firstClear: false };
   }
   const prev = s.stars[n - 1];
   const rewards = levelRewards(n, stars, prev);
   s.stars[n - 1] = Math.max(prev, stars);
-  s.gold += rewards.gold;
-  s.gems += rewards.gems;
-  const levelUps = addXp(s, rewards.xp);
+  const levelUps = grantRewards(s, rewards);
   const item = rollItem(s, n, stars, rng);
   if (item) s.inv.push(item);
-  track(s, 'wins', 1);
-  track(s, 'goldEarned', rewards.gold);
   if (stars >= 3) track(s, 'stars3', 1);
   return { win: true, stars, rewards, item, levelUps, returned, fallen, firstClear: prev === 0 };
 }
 
-// ---------- משימות ----------
-export function track(s: Save, stat: string, amount: number): void {
-  if (!amount) return;
-  s.stats[stat] = (s.stats[stat] ?? 0) + amount;
-  s.daily.counters[stat] = (s.daily.counters[stat] ?? 0) + amount;
-}
-
-export interface DailyDef {
-  id: string;
-  text: string;
-  stat: string;
-  target: number;
-  gold: number;
-  gems: number;
-  icon: string;
-}
-
-export const DAILY_POOL: DailyDef[] = [
-  { id: 'wins3', text: 'השלם 3 קרבות', stat: 'battles', target: 3, gold: 220, gems: 5, icon: 'ic_swords' },
-  { id: 'kills50', text: 'הבס 50 שדים', stat: 'kills', target: 50, gold: 200, gems: 5, icon: 'ic_skull' },
-  { id: 'recruit10', text: 'גייס 10 חיילים', stat: 'recruits', target: 10, gold: 180, gems: 4, icon: 'ic_helmet' },
-  { id: 'upgrade2', text: 'שדרג יחידות פעמיים', stat: 'upgrades', target: 2, gold: 240, gems: 5, icon: 'ic_up' },
-  { id: 'star3', text: 'נצח קרב ב-3 כוכבים', stat: 'stars3', target: 1, gold: 200, gems: 6, icon: 'ic_star' },
-  { id: 'skills8', text: 'השתמש ב-8 כישורים', stat: 'skills', target: 8, gold: 160, gems: 4, icon: 'ic_skill0' },
-  { id: 'gold600', text: 'אסוף 600 זהב', stat: 'goldEarned', target: 600, gold: 150, gems: 5, icon: 'ic_chest' },
-  { id: 'kills120', text: 'הבס 120 שדים', stat: 'kills', target: 120, gold: 320, gems: 8, icon: 'ic_skull' },
-  { id: 'wins5', text: 'נצח ב-5 קרבות', stat: 'wins', target: 5, gold: 350, gems: 8, icon: 'ic_swords' },
-  { id: 'potion2', text: 'שתה 2 שיקויים', stat: 'potions', target: 2, gold: 140, gems: 4, icon: 'ic_potion' },
-];
-
-export function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-
-function hashStr(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-/** מאפס את המשימות היומיות בחצות (זמן מקומי). מחזיר true אם התחלף יום */
-export function ensureDaily(s: Save, now: Date = new Date()): boolean {
-  const key = dayKey(now);
-  if (s.daily.day === key && s.daily.quests.length === 5) return false;
-  const rng = mulberry32(hashStr(key));
-  const pool = [...DAILY_POOL];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const picked: DailyDef[] = [];
-  for (const q of pool) {
-    if (picked.length >= 5) break;
-    if (picked.some((p) => p.stat === q.stat)) continue;
-    picked.push(q);
-  }
-  s.daily = { day: key, quests: picked.map((q) => ({ id: q.id, claimed: false })), counters: {} };
-  return true;
-}
-
-export interface QuestView {
-  id: string;
-  text: string;
-  icon: string;
-  progress: number;
-  target: number;
-  gold: number;
-  gems: number;
-  done: boolean;
-  claimed: boolean;
-}
-
-export function dailyView(s: Save): QuestView[] {
-  return s.daily.quests.map((q) => {
-    const d = DAILY_POOL.find((p) => p.id === q.id)!;
-    const progress = Math.min(d.target, s.daily.counters[d.stat] ?? 0);
-    return { id: d.id, text: d.text, icon: d.icon, progress, target: d.target, gold: d.gold, gems: d.gems, done: progress >= d.target, claimed: q.claimed };
-  });
-}
-
-export function claimDaily(s: Save, id: string): boolean {
-  const q = s.daily.quests.find((x) => x.id === id);
-  const v = dailyView(s).find((x) => x.id === id);
-  if (!q || !v || q.claimed || !v.done) return false;
-  q.claimed = true;
-  s.gold += v.gold;
-  s.gems += v.gems;
-  return true;
-}
-
-export interface AchDef {
-  id: string;
-  text: (n: number) => string;
-  tiers: number[];
-  value: (s: Save) => number;
-  icon: string;
-}
-
-const fmt = (n: number) => n.toLocaleString('en-US');
-
-export const ACHIEVEMENTS: AchDef[] = [
-  { id: 'kills', text: (n) => `הבס ${fmt(n)} שדים`, tiers: [100, 500, 2000, 6000, 15000], value: (s) => s.stats.kills ?? 0, icon: 'ic_skull' },
-  { id: 'levels', text: (n) => `השלם ${n} שלבים`, tiers: [5, 12, 24, 36, 48], value: (s) => s.stars.filter((x) => x > 0).length, icon: 'ic_flag' },
-  { id: 'stars', text: (n) => `אסוף ${n} כוכבים`, tiers: [15, 40, 80, 120, 144], value: (s) => s.stars.reduce((a, b) => a + b, 0), icon: 'ic_star' },
-  {
-    id: 'boss',
-    text: (n) => (n === 1 ? 'הבס בוס אחד' : `הבס ${n} בוסים`),
-    tiers: [1, 2, 3, 4],
-    value: (s) => [12, 24, 36, 48].filter((n) => s.stars[n - 1] > 0).length,
-    icon: 'ic_boss',
-  },
-  { id: 'hero', text: (n) => `הגע לרמת גיבור ${n}`, tiers: [5, 10, 20, 30, 40, 50], value: (s) => s.heroLvl, icon: 'ic_crown' },
-  { id: 'recruit', text: (n) => `גייס ${fmt(n)} חיילים`, tiers: [25, 100, 300, 800], value: (s) => s.stats.recruits ?? 0, icon: 'ic_helmet' },
-  { id: 'upgrade', text: (n) => `בצע ${n} שדרוגים`, tiers: [10, 40, 100, 180], value: (s) => s.stats.upgrades ?? 0, icon: 'ic_up' },
-  { id: 'gold', text: (n) => `אסוף ${fmt(n)} זהב`, tiers: [2000, 10000, 50000, 200000], value: (s) => s.stats.goldEarned ?? 0, icon: 'ic_chest' },
-];
-
-export function achReward(tier: number): { gold: number; gems: number } {
-  return { gold: 250 * (tier + 1), gems: 6 + 4 * tier };
-}
-
-export function achView(s: Save): (QuestView & { complete: boolean })[] {
-  return ACHIEVEMENTS.map((a) => {
-    const tier = Math.min(s.ach[a.id] ?? 0, a.tiers.length);
-    const complete = tier >= a.tiers.length;
-    const t = complete ? a.tiers.length - 1 : tier;
-    const target = a.tiers[t];
-    const progress = Math.min(target, a.value(s));
-    const r = achReward(t);
-    return { id: a.id, text: a.text(target), icon: a.icon, progress, target, gold: r.gold, gems: r.gems, done: progress >= target, claimed: complete, complete };
-  });
-}
-
-export function claimAch(s: Save, id: string): boolean {
-  const v = achView(s).find((x) => x.id === id);
-  if (!v || v.complete || !v.done) return false;
-  s.ach[id] = (s.ach[id] ?? 0) + 1;
-  s.gold += v.gold;
-  s.gems += v.gems;
-  return true;
-}
-
-export function claimableCount(s: Save): number {
-  return dailyView(s).filter((q) => q.done && !q.claimed).length + achView(s).filter((q) => q.done && !q.complete).length;
-}
+// משימות יומיות והישגים נמצאים בקובץ נפרד; מיוצאים מכאן כדי שהממשק לא ישתנה
+export * from './quests';

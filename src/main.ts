@@ -9,9 +9,11 @@ import { ArmyScene } from './scenes/Army';
 import { HeroScene } from './scenes/Hero';
 import { QuestsScene } from './scenes/Quests';
 import { BattleScene } from './scenes/Battle';
-import { initPlatform } from './platform';
+import { initPlatform, applyWaitingUpdate } from './platform';
 
 async function start() {
+  // גרסת דפדפן חדשה שהורדה בהפעלה הקודמת נכנסת לתוקף עכשיו, לפני שהמשחק נטען
+  if (await applyWaitingUpdate()) return;
   try {
     await Promise.all([
       document.fonts.load('700 20px Rubik', 'אבג 123'),
@@ -40,6 +42,10 @@ async function start() {
   (window as unknown as { __game: Phaser.Game; __G: typeof G }).__game = game;
   (window as unknown as { __G: typeof G }).__G = G;
 
+  // בנייד: בלי תפריט לחיצה ארוכה ובלי זום בצביטה או בהקשה כפולה
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
   const unlock = () => audio.unlock();
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);

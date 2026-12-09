@@ -2,13 +2,16 @@
 import Phaser from 'phaser';
 import { G, W, V, go, setupScene, fmt, persist } from '../core';
 import { img } from '../art/svg';
-import { MAP_REGION_W } from '../art/bg';
+import { MAP_REGION_W, mapRegionW } from '../art/bg';
 import { button, topBar, txt, C, nine, modal, toast, pressable, type TopBar } from '../ui/widgets';
-import { REGIONS, LEVEL_COUNT, levelDef, ENEMIES, type EnemyId } from '../game/data';
+import { REGIONS, LEVEL_COUNT, levelDef, ENEMIES, ENEMY_TIP, CAMPAIGN_END, type EnemyId, type LevelDef } from '../game/data';
 import { currentLevel, isLevelUnlocked, levelRewards, recommendedPower, totalPower, isBossLevel, POTION_COST, MAX_EXTRA_POTIONS, BASE_POTIONS } from '../game/economy';
 import { audio } from '../audio';
+import { hardUnlocked, isHardLevelUnlocked, currentHardLevel, hardLevelDef, hardRewards } from '../game/modes';
+import { L } from '../core';
 
-const WORLD_W = MAP_REGION_W * 4;
+const REGION_X = REGIONS.map((_, r) => REGIONS.slice(0, r).reduce((a, __, k) => a + mapRegionW(k), 0));
+const WORLD_W = REGION_X[REGIONS.length - 1] + mapRegionW(REGIONS.length - 1);
 export const nodeX = (i: number) => 52 + i * (MAP_REGION_W / 12);
 export const nodeY = (i: number) => 408 + 105 * Math.sin(i * 0.85) + 34 * Math.sin(i * 0.37 + 1);
 
@@ -25,12 +28,15 @@ export class MapScene extends Phaser.Scene {
     super('Map');
   }
 
-  create(data: { focus?: number }) {
+  private hard = false;
+
+  create(data: { focus?: number; mode?: string }) {
     audio.setMode('camp');
     this.modalOpen = false;
+    this.hard = data?.mode === 'hard' && hardUnlocked(G.save);
     const s = G.save;
     this.world = this.add.container(0, 0);
-    for (let r = 0; r < 4; r++) this.world.add(this.add.image(r * MAP_REGION_W, 0, `map${r}`).setOrigin(0, 0));
+    for (let r = 0; r < REGIONS.length; r++) this.world.add(this.add.image(REGION_X[r], 0, `map${r}`).setOrigin(0, 0));
     // השביל
     const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(-40, nodeY(-1))];
     for (let i = 0; i < LEVEL_COUNT; i++) pts.push(new Phaser.Math.Vector2(nodeX(i), nodeY(i) + 8));
@@ -43,16 +49,19 @@ export class MapScene extends Phaser.Scene {
     g.lineStyle(10, 0xfffaf0, 0.5);
     curve.draw(g, 400);
     this.world.add(g);
-    for (let r = 0; r < 4; r++) {
-      const cx = r * MAP_REGION_W + MAP_REGION_W / 2;
+    // מצב קשה: המפה מוחשכת בגוון אדום
+    if (this.hard) this.world.add(this.add.rectangle(WORLD_W / 2, 360, WORLD_W, 720, 0x4a0812, 0.42));
+    for (let r = 0; r < REGIONS.length; r++) {
+      const cx = REGION_X[r] + mapRegionW(r) / 2;
       const t = txt(this, cx, 196, REGIONS[r], 30, C.cream, { weight: '900' });
       this.world.add(nine(this, cx, 196, 'pill', t.width + 44, 54, 20));
       this.world.add(t);
     }
-    const cur = currentLevel(s);
+    const cur = this.hard ? currentHardLevel(s) : currentLevel(s);
     for (let i = 0; i < LEVEL_COUNT; i++) this.world.add(this.makeNode(i + 1, cur));
 
-    this.top = topBar(this, 'מפת העולם');
+    this.top = topBar(this, this.hard ? 'מצב קשה' : 'מפת העולם');
+    this.modeTabs();
     button(this, W / 2, 664, 250, 68, 'חזרה למחנה', 'orange', () => go(this, 'Home'), { size: 30 });
 
     const focus = data?.focus ?? cur;
@@ -60,7 +69,7 @@ export class MapScene extends Phaser.Scene {
     this.world.x = -this.scrollX;
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.modalOpen || p.worldY < 130) return;
+      if (this.modalOpen || p.worldY < 196) return;
       this.dragging = true;
       this.lastX = p.worldX;
       this.vel = 0;
@@ -77,6 +86,30 @@ export class MapScene extends Phaser.Scene {
       if (!this.modalOpen) this.scrollX = this.clamp(this.scrollX + dx + dy);
     });
     setupScene(this);
+  }
+
+  /** לשוניות מצב: רגיל / קשה (מצב קשה נפתח אחרי סיום המערכה) */
+  private modeTabs() {
+    const unlocked = hardUnlocked(G.save);
+    const mk = (x: number, label: string, hard: boolean) => {
+      const on = this.hard === hard;
+      const c = this.add.container(x, 166);
+      c.add(nine(this, 0, 0, on ? (hard ? 'panel_card' : 'panel_parch') : 'pill', 132, 50, 16));
+      if (hard && !unlocked) c.add(img(this, -44, 0, 'lock', 0.45));
+      else if (hard) c.add(img(this, -44, -1, 'ic_hard', 0.5));
+      c.add(txt(this, hard ? 10 : 0, -1, label, 22, on && !hard ? C.ink : C.cream, { weight: '900' }));
+      pressable(this, c, 132, 50, () => {
+        if (this.modalOpen || this.hard === hard) return;
+        if (hard && !unlocked) {
+          audio.play('error');
+          toast(this, `מצב קשה נפתח אחרי ניצחון בשלב ${CAMPAIGN_END}`);
+          return;
+        }
+        go(this, 'Map', { mode: hard ? 'hard' : 'normal' });
+      });
+    };
+    mk(L(110), 'רגיל', false);
+    mk(L(252), 'קשה', true);
   }
 
   /** הגלילה מוגבלת כך שהמפה תמיד ממלאת את כל רוחב המסך */
@@ -97,8 +130,8 @@ export class MapScene extends Phaser.Scene {
     const s = G.save;
     const i = n - 1;
     const c = this.add.container(nodeX(i), nodeY(i));
-    const stars = s.stars[i];
-    const unlocked = isLevelUnlocked(s, n);
+    const stars = this.hard ? s.hard.stars[i] : s.stars[i];
+    const unlocked = this.hard ? isHardLevelUnlocked(s, n) : isLevelUnlocked(s, n);
     const boss = isBossLevel(n);
     const isCur = n === cur && stars === 0;
     if (isCur) {
@@ -114,7 +147,11 @@ export class MapScene extends Phaser.Scene {
       body.add(b);
       body.add(txt(this, 0, 50, String(n), 22, C.cream, { weight: '900' }));
     } else {
-      body.add(img(this, 0, 0, !unlocked ? 'node_grey' : isCur ? 'node_gold' : stars > 0 ? 'node_blue' : 'node_green', 1));
+      // במצב קשה: צמתים בגוון אדום-כתום
+      const key = !unlocked ? 'node_grey' : isCur ? 'node_gold' : this.hard ? 'node_gold' : stars > 0 ? 'node_blue' : 'node_green';
+      const nodeImg = img(this, 0, 0, key, 1);
+      if (this.hard && unlocked && !isCur) nodeImg.setTint(stars > 0 ? 0xff7a5a : 0xffa070);
+      body.add(nodeImg);
       if (unlocked) body.add(txt(this, 0, -2, String(n), 26, C.cream, { weight: '900' }));
       else body.add(img(this, 0, -3, 'lock', 0.6));
     }
@@ -124,7 +161,7 @@ export class MapScene extends Phaser.Scene {
       if (this.modalOpen) return;
       if (!unlocked) {
         audio.play('error');
-        toast(this, 'השלב נעול - נצח את השלב הקודם');
+        toast(this, this.hard && s.stars[i] <= 0 ? 'נצח קודם את השלב במצב רגיל' : 'השלב נעול - נצח את השלב הקודם');
         return;
       }
       this.openLevel(n);
@@ -134,7 +171,7 @@ export class MapScene extends Phaser.Scene {
 
   private openLevel(n: number) {
     const s = G.save;
-    const lv = levelDef(n);
+    const lv: LevelDef = this.hard ? hardLevelDef(n) : levelDef(n);
     this.modalOpen = true;
     this.vel = 0;
     let extra = 0;
@@ -149,9 +186,9 @@ export class MapScene extends Phaser.Scene {
       }
     });
     const c = m.c;
-    c.add(txt(this, 0, -222, `שלב ${n} · ${lv.name}`, 34, C.ink, { weight: '900' }));
-    c.add(txt(this, 0, -182, REGIONS[lv.region] + (lv.boss ? ` · בוס: ${ENEMIES[lv.boss].name}` : ''), 21, lv.boss ? '#b3261e' : '#8a6a3a', { weight: '700' }));
-    const rec = recommendedPower(n);
+    c.add(txt(this, 0, -222, `${this.hard ? 'מצב קשה · ' : ''}שלב ${n} · ${lv.name}`, 34, this.hard ? '#8a1c1c' : C.ink, { weight: '900' }));
+    c.add(txt(this, 0, -182, `${REGIONS[lv.region]}${lv.boss ? ` · בוס: ${ENEMIES[lv.boss].name}` : ''} · ${lv.waves.length} גלים`, 21, lv.boss ? '#b3261e' : '#8a6a3a', { weight: '700' }));
+    const rec = recommendedPower(n, lv);
     const mine = totalPower(s);
     c.add(nine(this, 0, -126, 'panel_row', 540, 60, 14));
     c.add(txt(this, 250, -126, `עוצמה מומלצת: ${fmt(rec)}`, 22, C.ink, { ox: 1, weight: '900' }));
@@ -160,34 +197,38 @@ export class MapScene extends Phaser.Scene {
     c.add(txt(this, 250, -74, 'אויבים', 22, '#8a6a3a', { ox: 1, weight: '900' }));
     const counts = new Map<EnemyId, number>();
     for (const w of lv.waves) for (const g of w) counts.set(g.kind, (counts.get(g.kind) ?? 0) + g.count);
-    let ex = 150;
-    for (const [kind, cnt] of counts) {
+    // כל סוגי האויבים נכנסים בשורה אחת, גם כשיש הרבה סוגים
+    const kinds = [...counts.keys()];
+    const step = Math.min(92, 420 / Math.max(1, kinds.length - 1));
+    const k = Math.min(0.8, step / 100);
+    kinds.forEach((kind, j) => {
+      const ex = 160 - j * step;
       const big = ENEMIES[kind].role === 'boss';
-      c.add(img(this, ex, -18, `${kind}_head`, big ? 0.95 : 0.8));
-      c.add(txt(this, ex, 8, `×${cnt}`, 19, C.ink, { weight: '900' }));
-      ex -= 92;
-    }
-    c.add(txt(this, -250, -74, `גלים: ${lv.waves.length}`, 22, '#8a6a3a', { ox: 0, weight: '900' }));
+      c.add(img(this, ex, -18, `${kind}_head`, big ? k * 1.15 : k));
+      c.add(txt(this, ex, 8, `×${counts.get(kind)}`, 19, C.ink, { weight: '900' }));
+    });
+    const tipKind = kinds.find((kd) => ENEMY_TIP[kd]);
+    if (tipKind) c.add(txt(this, 0, 32, `${ENEMIES[tipKind].name}: ${ENEMY_TIP[tipKind]}`, 17, '#8a1c1c', { weight: '700' }));
     // פרסים
-    const prev = s.stars[n - 1];
-    const rw = levelRewards(n, 3, prev);
-    c.add(nine(this, 0, 64, 'panel_row', 540, 64, 14));
-    c.add(txt(this, 250, 64, 'פרסים', 22, '#8a6a3a', { ox: 1, weight: '900' }));
+    const prev = this.hard ? s.hard.stars[n - 1] : s.stars[n - 1];
+    const rw = this.hard ? hardRewards(n, 3, prev) : levelRewards(n, 3, prev);
+    c.add(nine(this, 0, 74, 'panel_row', 540, 56, 14));
+    c.add(txt(this, 250, 74, 'פרסים', 22, '#8a6a3a', { ox: 1, weight: '900' }));
     const chip = (x: number, icon: string, v: string) => {
-      c.add(img(this, x + 30, 64, icon, 0.62));
-      c.add(txt(this, x + 8, 64, v, 22, C.ink, { ox: 1, weight: '900' }));
+      c.add(img(this, x + 30, 74, icon, 0.62));
+      c.add(txt(this, x + 8, 74, v, 22, C.ink, { ox: 1, weight: '900' }));
     };
     chip(120, 'coin', fmt(rw.gold));
     chip(-10, 'ic_xp', fmt(rw.xp));
     if (rw.gems > 0) chip(-130, 'gem', String(rw.gems));
-    if (prev >= 3) c.add(txt(this, -250, 64, 'משחק חוזר', 17, '#8a6a3a', { ox: 0 }));
+    if (prev >= 3) c.add(txt(this, -250, 74, 'משחק חוזר', 17, '#8a6a3a', { ox: 0 }));
     // שיקוי נוסף
-    const potTxt = txt(this, 250, 134, '', 21, C.ink, { ox: 1, weight: '900' });
-    c.add(img(this, 60, 134, 'ic_potion', 0.6));
+    const potTxt = txt(this, 250, 140, '', 21, C.ink, { ox: 1, weight: '900' });
+    c.add(img(this, 60, 140, 'ic_potion', 0.6));
     c.add(potTxt);
     const upd = () => potTxt.setText(`‫שיקויים לקרב: ${BASE_POTIONS + extra}‬`);
     upd();
-    const potBtn = button(this, -150, 134, 220, 56, 'שיקוי נוסף', 'blue', () => {
+    const potBtn = button(this, -150, 140, 220, 56, 'שיקוי נוסף', 'blue', () => {
       if (extra >= MAX_EXTRA_POTIONS) return toast(this, 'הגעת למספר השיקויים המרבי');
       if (s.gems < POTION_COST) {
         audio.play('error');
@@ -203,7 +244,7 @@ export class MapScene extends Phaser.Scene {
     c.add(potBtn);
     c.add(button(this, 0, 220, 300, 80, 'התחל', 'orange', () => {
       started = true;
-      go(this, 'Battle', { level: n, potions: BASE_POTIONS + extra });
+      go(this, 'Battle', { level: n, potions: BASE_POTIONS + extra, mode: this.hard ? 'hard' : 'normal' });
     }, { size: 40 }));
   }
 }

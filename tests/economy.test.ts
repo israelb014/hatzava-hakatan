@@ -58,7 +58,9 @@ describe('גיוס ושדרוג', () => {
     expect(E.canUpgrade(s, 'archer')).toBe(false);
   });
   it('סדר פתיחת היחידות לפי המפרט', () => {
-    expect(UNIT_IDS.map((id) => UNITS[id].unlock)).toEqual([1, 1, 3, 6, 9, 14, 20]);
+    expect(UNIT_IDS.slice(0, 7).map((id) => UNITS[id].unlock)).toEqual([1, 1, 3, 6, 9, 14, 20]);
+    // היחידות החדשות נפתחות בהתקדמות במדבר הסופות
+    expect(UNIT_IDS.slice(7).map((id) => UNITS[id].unlockStage)).toEqual([51, 55, 59]);
   });
 });
 
@@ -117,13 +119,13 @@ describe('קרב ופרסים', () => {
     expect(s.gold).toBe(g + E.sellValue(it));
     expect(E.sellItem(s, 7)).toBe(0);
   });
-  it('48 שלבים, בוס בכל שלב 12, והקושי עולה', () => {
+  it('63 שלבים, בוס בסוף כל אזור, והקושי עולה', () => {
     let prev = 0;
     for (let n = 1; n <= LEVEL_COUNT; n++) {
       const lv = levelDef(n);
       expect(lv.waves.length).toBeGreaterThanOrEqual(1);
       expect(lv.waves.length).toBeLessThanOrEqual(3);
-      expect(!!lv.boss).toBe(n % 12 === 0);
+      expect(!!lv.boss).toBe([12, 24, 36, 48, 63].includes(n));
       expect(lv.mult).toBeGreaterThan(prev);
       prev = lv.mult;
     }

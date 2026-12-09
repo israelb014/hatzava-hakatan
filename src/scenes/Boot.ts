@@ -2,7 +2,10 @@ import Phaser from 'phaser';
 import { buildAtlas, buildTexture } from '../art/svg';
 import { charSprites } from '../art/chars';
 import { uiSprites } from '../art/uikit';
-import { regionArt, interiorArt, mapArt, BG_W, MAP_REGION_W, INTERIOR_W, SKY_COLORS, SKY_BOSS } from '../art/bg';
+import { regionArt, interiorArt, mapArt, mapRegionW, BG_W, INTERIOR_W, SKY_COLORS, SKY_BOSS } from '../art/bg';
+import { REGIONS } from '../game/data';
+import { loadTextureCache, saveTextureCache } from '../art/texcache';
+import { VERSION } from '../core';
 
 
 export class BootScene extends Phaser.Scene {
@@ -18,23 +21,39 @@ export class BootScene extends Phaser.Scene {
     const arc = document.getElementById('boot-arc');
     const prog = (p: number) => arc?.setAttribute('stroke-dashoffset', String(314 * (1 - p)));
     const defs = [...charSprites(), ...uiSprites()];
+    const t0 = performance.now();
+    const cached = await loadTextureCache(this, VERSION);
+    if (cached) {
+      prog(0.9);
+      this.finish(t0, true);
+      return;
+    }
     await buildAtlas(this, defs, (p) => prog(p * 0.7));
     let done = 0;
     const jobs: Promise<void>[] = [];
-    const step = () => prog(0.7 + (++done / 17) * 0.3);
-    for (let r = 0; r < 4; r++) {
+    const step = () => prog(0.7 + (++done / (REGIONS.length * 4 + 1)) * 0.3);
+    for (let r = 0; r < REGIONS.length; r++) {
       const a = regionArt(r);
       jobs.push(buildTexture(this, `far${r}`, BG_W, a.farH, a.far).then(step));
       jobs.push(buildTexture(this, `mid${r}`, BG_W, a.midH, a.mid).then(step));
       jobs.push(buildTexture(this, `ground${r}`, BG_W, a.groundH, a.ground).then(step));
-      jobs.push(buildTexture(this, `map${r}`, MAP_REGION_W, 720, mapArt(r)).then(step));
+      jobs.push(buildTexture(this, `map${r}`, mapRegionW(r), 720, mapArt(r)).then(step));
     }
     jobs.push(buildTexture(this, 'interior', INTERIOR_W, 720, interiorArt()).then(step));
     await Promise.all(jobs);
+    this.finish(t0, false);
+    // שומרים את הטקסטורות במטמון ברקע, להפעלה הבאה
+    const keys = this.textures.getTextureKeys().filter((k) => /^(atlas\d+|far\d|mid\d|ground\d|map\d|interior)$/.test(k));
+    setTimeout(() => void saveTextureCache(this, VERSION, keys), 1500);
+  }
+
+  private finish(t0: number, cached: boolean) {
     SKY_COLORS.forEach((c, r) => this.makeSky(`sky${r}`, c));
     this.makeSky('skyboss', SKY_BOSS);
     this.makeDigits();
-    prog(1);
+    (window as unknown as { __bootMs: number; __bootCached: boolean }).__bootMs = Math.round(performance.now() - t0);
+    (window as unknown as { __bootCached: boolean }).__bootCached = cached;
+    document.getElementById('boot-arc')?.setAttribute('stroke-dashoffset', '0');
     document.getElementById('boot')?.classList.add('hidden');
     this.scene.start('Home');
   }

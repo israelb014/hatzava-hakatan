@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpdaterPlugin.class);
+        registerPlugin(ShareFilePlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -48,6 +49,19 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) {
                 // The game falls back to its default margins.
             }
+        });
+    }
+
+    /** Back button: let the game close a dialog or pause a battle; otherwise send the app to the background (never quit, never lose the session). */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (getBridge() == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        getBridge().getWebView().evaluateJavascript("(window.__hkBack && window.__hkBack()) ? 'handled' : 'no'", value -> {
+            if (value == null || !value.contains("handled")) moveTaskToBack(true);
         });
     }
 

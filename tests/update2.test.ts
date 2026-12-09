@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newSave, sanitize, exportCode, importCode, loadSave, SAVE_KEY, SAVE_VERSION, armySlots, type Storage } from '../src/game/save';
-import { UNIT_IDS, UNIT_SLOTS, UNITS, FORMATION_ORDER, levelDef } from '../src/game/data';
+import { UNIT_IDS, UNIT_SLOTS, UNITS, FORMATION_ORDER, levelDef, type UnitId } from '../src/game/data';
 import * as E from '../src/game/economy';
 import { BattleSim, FIELD_W } from '../src/game/sim';
 import { newer, pickApkUpdate } from '../src/game/version';
@@ -23,7 +23,7 @@ function v1Save() {
 
 describe('מקומות בצבא', () => {
   it('ענק תופס 3 מקומות, סמוראי 2, השאר 1', () => {
-    expect(UNIT_SLOTS).toEqual({ sword: 1, archer: 1, spear: 1, mage: 1, healer: 1, samurai: 2, giant: 3 });
+    expect(UNIT_SLOTS).toMatchObject({ sword: 1, archer: 1, spear: 1, mage: 1, healer: 1, samurai: 2, giant: 3 });
   });
   it('הקיבולת נספרת במקומות ולא ביחידות', () => {
     const s = newSave();
@@ -62,7 +62,7 @@ describe('המרת שמירה מגרסה 1', () => {
     const s = sanitize(JSON.parse(JSON.stringify(raw)));
     expect(s.v).toBe(SAVE_VERSION);
     expect(armySlots(s)).toBeLessThanOrEqual(E.capacity(22));
-    for (const id of UNIT_IDS) {
+    for (const id of Object.keys(units) as UnitId[]) {
       expect(s.units[id].count + s.reserve[id]).toBe(units[id].count);
       expect(s.units[id].lvl).toBe(units[id].lvl);
     }
@@ -80,7 +80,8 @@ describe('המרת שמירה מגרסה 1', () => {
     expect(s.heroXp).toBe(321);
     expect(s.gold).toBe(5432);
     expect(s.gems).toBe(77);
-    expect(s.stars).toEqual(raw.stars);
+    expect(s.stars.slice(0, 48)).toEqual(raw.stars);
+    expect(s.stars.slice(48).every((x) => x === 0)).toBe(true);
     expect(s.inv).toEqual(raw.inv);
     expect(s.skills).toEqual([4, 2, 3]);
     expect(E.currentLevel(s)).toBe(21);

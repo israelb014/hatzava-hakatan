@@ -241,11 +241,17 @@ export function bar(scene: Phaser.Scene, x: number, y: number, w: number, h: num
   const g = scene.add.graphics();
   const t = label !== undefined ? txt(scene, x + w / 2, y + h / 2 - 1, label, fontSize ?? Math.round(h * 0.7), C.cream, { weight: '900' }) : undefined;
   const r = h / 2;
+  let lastPct = -1;
+  let lastLab: string | undefined;
   const b: Bar = {
     g,
     t,
     set(pct: number, lab?: string) {
       pct = Phaser.Math.Clamp(pct, 0, 1);
+      // מציירים מחדש רק כשמשהו השתנה (הפס מתעדכן בכל פריים בקרב)
+      if (Math.abs(pct - lastPct) < 0.002 && lab === lastLab) return;
+      lastPct = pct;
+      lastLab = lab;
       g.clear();
       g.fillStyle(0x2b1a10, 1).fillRoundedRect(x - 3, y - 3, w + 6, h + 6, r + 3);
       g.fillStyle(0x5c3a1c, 1).fillRoundedRect(x, y, w, h, r);
@@ -367,5 +373,47 @@ export function rewardChip(scene: Phaser.Scene, x: number, y: number, icon: stri
   const c = scene.add.container(x, y);
   c.add(img(scene, 0, 0, icon, 0.6));
   c.add(txt(scene, 0, 24, value, 17, color, { weight: '900' }));
+  return c;
+}
+
+export interface Slider extends Phaser.GameObjects.Container {
+  setValue(v: number): void;
+}
+
+/**
+ * מחוון (0..1). בממשק מימין לשמאל הערך גדל לכיוון שמאל, כמו מחוונים באנדרואיד בעברית.
+ * גרירה של הידית או לחיצה על המסילה.
+ */
+export function slider(scene: Phaser.Scene, x: number, y: number, w: number, value: number, onChange: (v: number) => void, onEnd?: () => void): Slider {
+  const c = scene.add.container(x, y) as Slider;
+  const g = scene.add.graphics();
+  const knob = img(scene, 0, 0, 'slider_knob', 0.95);
+  c.add([g, knob]);
+  let v = Phaser.Math.Clamp(value, 0, 1);
+  const draw = () => {
+    g.clear();
+    g.fillStyle(0x2b1a10, 1).fillRoundedRect(-w / 2 - 3, -9, w + 6, 18, 9);
+    g.fillStyle(0x8a6a3a, 1).fillRoundedRect(-w / 2, -6, w, 12, 6);
+    const fw = w * v;
+    if (fw > 1) g.fillStyle(0x6fd04a, 1).fillRoundedRect(w / 2 - fw, -6, fw, 12, 6);
+    knob.x = w / 2 - fw;
+  };
+  const setFromPointer = (p: Phaser.Input.Pointer) => {
+    const local = p.worldX - (c.parentContainer ? c.parentContainer.x : 0) - c.x;
+    v = Phaser.Math.Clamp((w / 2 - local) / w, 0, 1);
+    draw();
+    onChange(v);
+  };
+  c.setSize(w + 40, 48);
+  c.setInteractive({ useHandCursor: true, draggable: true });
+  c.on('pointerdown', setFromPointer);
+  c.on('drag', (p: Phaser.Input.Pointer) => setFromPointer(p));
+  c.on('dragend', () => onEnd?.());
+  c.on('pointerup', () => onEnd?.());
+  c.setValue = (nv: number) => {
+    v = Phaser.Math.Clamp(nv, 0, 1);
+    draw();
+  };
+  draw();
   return c;
 }

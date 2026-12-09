@@ -5,7 +5,7 @@ import { img } from '../art/svg';
 import { INTERIOR_OX } from '../art/bg';
 import { Puppet } from '../art/puppet';
 import { button, topBar, txt, C, nine, toast, bar, setT, pressable, type TopBar, type Bar, type Btn, floatText } from '../ui/widgets';
-import { UNIT_IDS, UNITS, UNIT_SLOTS, MAX_UNIT_LEVEL, type UnitId } from '../game/data';
+import { UNIT_IDS, UNITS, UNIT_SLOTS, UNIT_ROLE_TEXT, MAX_UNIT_LEVEL, type UnitId } from '../game/data';
 import { armySlots, capacity, freeSlots, isUnlocked, recruit, recruitCost, upgradeCost, upgradeUnit, unitStats, track, toReserve, fromReserve } from '../game/economy';
 import { audio } from '../audio';
 
@@ -43,17 +43,19 @@ export class ArmyScene extends Phaser.Scene {
     this.puppets = [];
     interiorBg(this);
     this.top = topBar(this, 'הצבא שלי');
-    const cw = 250;
-    const ch = 240;
-    const gap = 12;
+    // שתי שורות של חמישה כרטיסים
+    const cw = 236;
+    const ch = 236;
+    const gap = 8;
+    const perRow = Math.ceil(UNIT_IDS.length / 2);
     UNIT_IDS.forEach((id, i) => {
-      const row = i < 4 ? 0 : 1;
-      const col = i < 4 ? i : i - 4;
-      const n = row === 0 ? 4 : 3;
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
+      const n = Math.min(perRow, UNIT_IDS.length - row * perRow);
       const total = n * cw + (n - 1) * gap;
       // סדר מימין לשמאל
       const x = W / 2 + total / 2 - cw / 2 - col * (cw + gap);
-      const y = 258 + row * (ch + 8);
+      const y = 262 + row * (ch + 8);
       this.cards.push(this.makeCard(id, x, y, cw, ch));
     });
     const bx = L(36);
@@ -95,7 +97,7 @@ export class ArmyScene extends Phaser.Scene {
     const unlocked = isUnlocked(s, id);
     // הדמות מצוירת מתחת לשכבת הטקסט, ובגודל שלא מגיע לאזור השם
     const p = new Puppet(this, id);
-    p.setChar(id, id === 'giant' ? 0.56 : 0.92).setPosition(x + 66, y + 44);
+    p.setChar(id, id === 'giant' ? 0.56 : id === 'guardian' ? 0.8 : 0.92).setPosition(x + 66, y + 44);
     this.puppets.push(p);
     const c = this.add.container(x, y);
     // לשם יש אזור משלו לכל רוחב הכרטיס; הגופן מתכווץ אם צריך
@@ -108,7 +110,8 @@ export class ArmyScene extends Phaser.Scene {
       p.setAlpha(0.35);
       c.add(this.add.rectangle(0, 20, w - 20, h - 62, 0x1c1008, 0.5));
       c.add(img(this, 0, 6, 'lock', 1.2));
-      c.add(txt(this, 0, 74, `נפתח ברמה ${d.unlock}`, 23, C.cream, { weight: '900' }));
+      c.add(txt(this, 0, 62, d.unlockStage ? `נפתח אחרי שלב ${d.unlockStage}` : `נפתח ברמה ${d.unlock}`, 21, C.cream, { weight: '900' }));
+      c.add(txt(this, 0, 92, UNIT_ROLE_TEXT[id], 17, '#f0d9a8', { weight: '700' }));
       return { id, refresh() {} };
     }
     const lx = -w / 2 + 16;
@@ -148,7 +151,7 @@ export class ArmyScene extends Phaser.Scene {
     });
     const resT = txt(this, lx + 76, 36, '', 15, '#f0d9a8', { ox: 0, weight: '700' });
     c.add(resT);
-    const bw = 112;
+    const bw = 104;
     const doRecruit = () => {
       if (recruit(s, id)) {
         track(s, 'recruits', 1);
@@ -163,14 +166,14 @@ export class ArmyScene extends Phaser.Scene {
       this.stopHold();
       return false;
     };
-    const rec: Btn = button(this, w / 2 - bw / 2 - 10, h / 2 - 40, bw, 60, 'גייס', 'green', doRecruit, { size: 22, price: [{ icon: 'coin', text: '0' }], subSize: 16, silent: true });
+    const rec: Btn = button(this, w / 2 - bw / 2 - 8, h / 2 - 40, bw, 60, 'גייס', 'green', doRecruit, { size: 22, price: [{ icon: 'coin', text: '0' }], subSize: 16, silent: true });
     // לחיצה ארוכה מגייסת ברצף
     rec.on('pointerdown', () => {
       this.stopHold();
       this.hold = this.time.addEvent({ delay: 110, startAt: -340, loop: true, callback: () => doRecruit() });
     });
     rec.on('pointerout', () => this.stopHold());
-    const up: Btn = button(this, -w / 2 + bw / 2 + 10, h / 2 - 40, bw, 60, 'שדרג', 'blue', () => {
+    const up: Btn = button(this, -w / 2 + bw / 2 + 8, h / 2 - 40, bw, 60, 'שדרג', 'blue', () => {
       const u = s.units[id];
       if (u.lvl >= MAX_UNIT_LEVEL) return toast(this, 'היחידה ברמה המרבית');
       const cost = upgradeCost(id, u.lvl);
@@ -195,7 +198,8 @@ export class ArmyScene extends Phaser.Scene {
         setT(lvl, `רמה ${u.lvl}`);
         cnt.setText(`×${u.count}`);
         hp.setText(fmt(st.hp));
-        atk.setText(fmt(st.atk));
+        // למתופף אין תקיפה: מציגים את התגבור שהוא נותן
+        atk.setText(UNITS[id].aura ? `+${Math.round((UNITS[id].aura ?? 0) * 100)}%` : fmt(st.atk));
         setT(resT, `מילואים ${s.reserve[id]}`);
         rec.setPrice([{ icon: 'coin', text: fmt(recruitCost(id, u.lvl)) }]);
         if (u.lvl >= MAX_UNIT_LEVEL) up.setPrice('מקסימום');

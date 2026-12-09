@@ -1,16 +1,16 @@
 // מסך הקרב (כולל קרב בוס, ניצחון והפסד)
 import Phaser from 'phaser';
-import { G, V, W, H, L, R, go, setupScene, fmt, persist } from '../core';
+import { G, V, W, H, L, R, setupScene, fmt, persist } from '../core';
 import { img, setFrame, FRAMES } from '../art/svg';
 import { Puppet } from '../art/puppet';
-import { CHARS } from '../art/chars';
 import { Scenery } from '../ui/scenery';
 import { button, txt, C, nine, modal, roundBtn, bar, setT, versionLabel, toast, type Bar, type Modal } from '../ui/widgets';
-import { levelDef, ENEMIES, UNITS, UNIT_IDS, RARITY_COLORS, RARITY_NAMES, SKILL_CD, LEVEL_COUNT, itemName, type LevelDef } from '../game/data';
-import { heroStats, applyBattle, REVIVE_COST, BASE_POTIONS, type BattleSummary } from '../game/economy';
+import { levelDef, ENEMIES, UNIT_IDS, SKILL_CD, type LevelDef, type UnitId } from '../game/data';
+import { heroStats, applyBattle, isUnlocked, REVIVE_COST, BASE_POTIONS, type BattleSummary } from '../game/economy';
+import { hardLevelDef, applyHardBattle, todayChallenge, challengeArmy, applyChallenge, type Challenge } from '../game/modes';
+import { showResult, type BattleMode } from './battle/results';
 import { BattleSim, FIELD_W, type Ent, type SimEvent } from '../game/sim';
 import { audio } from '../audio';
-import { itemIcon } from './Hero';
 
 // רצועת הקרקע שעליה נלחמים - מעל כפתורי הכישורים והתנועה
 const GROUND_TOP = 372;
@@ -22,11 +22,6 @@ const HERO_SCALE = 1.2;
 const MAX_NUMS = 12;
 const yOf = (e: Ent) => Y0 + e.y * (Y1 - Y0);
 
-function fallenText(fallen: number, back: number, many: string, one: string): string {
-  const a = fallen === 1 ? 'נפל חייל אחד' : `נפלו ${fallen} חיילים`;
-  if (back <= 0) return a;
-  return `${a} · ${back === 1 ? `אחד ${one}` : `${back} ${many}`}`;
-}
 
 interface Fx {
   im: Phaser.GameObjects.Image;
@@ -106,16 +101,25 @@ export class BattleScene extends Phaser.Scene {
     super('Battle');
   }
 
-  init(data: { level: number; potions?: number }) {
-    this.level = data.level;
+  private mode: BattleMode = 'normal';
+  private challenge: Challenge | null = null;
+
+  init(data: { level?: number; potions?: number; mode?: BattleMode }) {
+    this.mode = data.mode ?? 'normal';
+    this.level = data.level ?? 1;
     this.potions0 = data.potions ?? BASE_POTIONS;
   }
 
   create() {
     const s = G.save;
-    this.lv = levelDef(this.level);
+    this.challenge = null;
+    if (this.mode === 'daily') {
+      this.challenge = todayChallenge(s);
+      this.lv = this.challenge.level;
+      this.level = this.challenge.base;
+    } else this.lv = this.mode === 'hard' ? hardLevelDef(this.level) : levelDef(this.level);
     const boss = !!this.lv.boss;
-    audio.setMode(boss ? 'boss' : 'battle');
+    audio.setMode(boss ? 'boss' : 'battle', this.lv.region);
     this.puppets.clear();
     this.pool = [];
     this.dying = [];
@@ -140,8 +144,9 @@ export class BattleScene extends Phaser.Scene {
     this.buffGlow = img(this, 0, 0, 'glow', 5).setTint(0xffd23e).setAlpha(0).setDepth(6);
     this.hpG = this.add.graphics().setDepth(790);
 
-    const army: Record<string, { lvl: number; count: number }> = {};
-    for (const id of UNIT_IDS) if (s.units[id].count > 0) army[id] = { ...s.units[id] };
+    let army: Partial<Record<UnitId, { lvl: number; count: number }>> = {};
+    if (this.challenge) army = challengeArmy(s, this.challenge.modifier);
+    else for (const id of UNIT_IDS) if (s.units[id].count > 0) army[id] = { ...s.units[id] };
     this.sim = new BattleSim({ level: this.lv, hero: heroStats(s), army, skills: s.skills, potions: this.potions0 });
     this.totalAllies = this.sim.alive(0);
     this.totalEnemies = this.sim.enemiesTotal();
@@ -157,9 +162,21 @@ export class BattleScene extends Phaser.Scene {
     kb.on('keydown-Q', () => this.potion());
     kb.on('keydown-ESC', () => this.togglePause());
     kb.on('keydown-P', () => this.togglePause());
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => kb.removeAllListeners());
+    // המשחק עובר לרקע (מעבר אפליקציה, נעילת מסך): הקרב נעצר עם תפריט השהיה
+    const onHidden = () => this.togglePause();
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    G.onBack = () => {
+      if (this.paused || this.ended) return false;
+      this.togglePause();
+      return true;
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.removeAllListeners();
+      this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
+      G.onBack = null;
+    });
 
-    if (this.level === 1 && s.stars[0] === 0) {
+    if (this.mode === 'normal' && this.level === 1 && s.stars[0] === 0) {
       const tip = this.add.container(W / 2, 596).setDepth(950);
       const t = txt(this, 0, 0, 'הזז את הגיבור עם החצים · הפעל כישורים ושיקויים מימין', 22, C.cream, { weight: '700' });
       tip.add(nine(this, 0, 0, 'pill', t.width + 40, 48, 20));
@@ -364,8 +381,33 @@ export class BattleScene extends Phaser.Scene {
         this.num(e.e.x, y - 80, '+' + e.amt, 0x7dfa9a, 0.44);
         break;
       }
+      case 'aura': {
+        if (!this.onScreen(e.e.x)) break;
+        this.spawnFx('ringflat', e.e.x, yOf(e.e) - 4, { life: 0.7, s0: 0.4, s1: e.e.range / 48, tint: 0xffd23e, a0: 0.7 });
+        for (let i = 0; i < 3; i++) this.spawnFx('spark', e.e.x + (Math.random() - 0.5) * 40, yOf(e.e) - 70, { life: 0.5, s0: 0.3, s1: 0.6, vy: -60, tint: 0xffe27a });
+        break;
+      }
+      case 'poison': {
+        if (!this.onScreen(e.e.x)) break;
+        for (let i = 0; i < 4; i++) this.spawnFx('debris', e.e.x + (Math.random() - 0.5) * 30, yOf(e.e) - 40, { life: 0.6, s0: 0.8, s1: 0.4, vy: -40 - Math.random() * 30, vx: (Math.random() - 0.5) * 40, tint: 0x7ae04a, spin: 6 });
+        break;
+      }
       case 'die': {
         const p = this.puppets.get(e.e.id);
+        if (p && this.onScreen(e.e.x)) {
+          // רסיסים קטנים בצבע היחידה
+          const tint = e.e.side === 0 ? 0xffe9b0 : e.e.kind === 'skel' ? 0xf1ead8 : e.e.kind === 'golem' ? 0xd4a464 : 0xff8a6a;
+          const n = e.e.big || e.e.boss ? 10 : 5;
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 90 + Math.random() * 140;
+            this.spawnFx('debris', e.e.x, yOf(e.e) - 30 * p.baseScale, { life: 0.55, s0: 1.2, s1: 0.6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, g: 520, spin: (Math.random() - 0.5) * 18, tint });
+          }
+          if (e.e.boss) {
+            this.cameras.main.shake(380, 0.01);
+            this.spawnFx('glow', e.e.x, yOf(e.e) - 80, { life: 0.7, s0: 3, s1: 10, tint: 0xffd23e });
+          }
+        }
         if (p) {
           this.puppets.delete(e.e.id);
           p.die();
@@ -619,7 +661,7 @@ export class BattleScene extends Phaser.Scene {
     this.heroBar.set(h.hp / h.maxHp, `${fmt(Math.max(0, h.hp))}/${fmt(h.maxHp)}`);
     setT(this.waveT, `גל ${Math.max(1, sim.wave)}/${sim.totalWaves}`);
     this.allyT.setText(`${sim.alive(0)}/${this.totalAllies}`);
-    this.enemyT.setText(`${Math.max(0, this.totalEnemies - sim.kills)}/${this.totalEnemies}`);
+    this.enemyT.setText(`${Math.max(0, this.totalEnemies + sim.extra - sim.kills)}/${this.totalEnemies + sim.extra}`);
     this.potT.setText(String(sim.potions));
     if (this.bossBar && sim.bossEnt) this.bossBar.set(sim.bossEnt.hp / sim.bossEnt.maxHp);
     const g = this.cdG;
@@ -675,99 +717,17 @@ export class BattleScene extends Phaser.Scene {
     if (this.ended) return;
     this.ended = true;
     const s = G.save;
-    const lvlBefore = s.heroLvl;
-    const sum = applyBattle(s, this.level, this.sim.outcome());
+    const before = UNIT_IDS.filter((id) => isUnlocked(s, id));
+    const o = this.sim.outcome();
+    let sum: BattleSummary;
+    if (this.mode === 'daily' && this.challenge) sum = applyChallenge(s, this.challenge, o, this.sim.time);
+    else if (this.mode === 'hard') sum = applyHardBattle(s, this.level, o);
+    else sum = applyBattle(s, this.level, o);
     persist();
-    this.time.delayedCall(win ? 700 : 500, () => this.showResult(sum, lvlBefore));
-  }
-
-  private showResult(sum: BattleSummary, lvlBefore: number) {
-    const s = G.save;
-    const win = sum.win;
-    audio.play(win ? 'victory' : 'defeat');
-    audio.setMode('camp');
-    const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(W / 2, H / 2, W * 3, H * 2, 0x120a05, 0.6).setInteractive());
-    const c = this.add.container(W / 2, 0);
-    layer.add(c);
-    const ban = this.add.container(0, 70);
-    ban.add(nine(this, 0, 4, 'banner', 440, 104, 90, 0, 0));
-    ban.add(txt(this, 0, -10, win ? 'ניצחון!' : 'הפסד', 54, win ? C.ink : '#8a1c1c', { weight: '900' }));
-    c.add(ban);
-    ban.setScale(0.3);
-    this.tweens.add({ targets: ban, scale: 1, duration: 350, ease: 'Back.Out' });
-    c.add(txt(this, 0, 138, `שלב ${this.level} · ${this.lv.name}`, 24, C.cream, { weight: '900' }));
-    if (win) {
-      for (let i = 0; i < 3; i++) {
-        const on = i < sum.stars;
-        const star = img(this, (i - 1) * 118, 226 - (i === 1 ? 22 : 0), on ? 'star' : 'star_empty', i === 1 ? 2.5 : 2.05);
-        const sc = star.scale;
-        c.add(star);
-        star.setScale(0);
-        this.tweens.add({
-          targets: star,
-          scale: sc,
-          delay: 350 + i * 280,
-          duration: 320,
-          ease: 'Back.Out',
-          onStart: () => {
-            if (on) {
-              audio.play('star');
-              for (let k = 0; k < 8; k++) this.spawnFx('spark', W / 2 + (i - 1) * 118, 226, { life: 0.5, s0: 0.5, s1: 1, vx: Math.cos(k * 0.8) * 160, vy: Math.sin(k * 0.8) * 160, screen: true });
-            }
-          },
-        });
-      }
-      // קונפטי
-      const cols = [0xffd23e, 0xff6a55, 0x7fd4ff, 0x8ff06a, 0xff8fd0];
-      for (let i = 0; i < 70; i++) this.spawnFx('confetti', Math.random() * V.w - V.ex, -20 - Math.random() * 200, { life: 2.6 + Math.random(), vy: 140 + Math.random() * 140, vx: (Math.random() - 0.5) * 80, s0: 1.4, s1: 1.4, spin: (Math.random() - 0.5) * 16, tint: cols[i % 5], screen: true });
-      c.add(txt(this, 0, 322, 'פרסים', 30, C.gold, { weight: '900', sw: 6 }));
-      const tiles: { icon?: string; label: string; color: string; item?: boolean }[] = [
-        { icon: 'coin', label: fmt(sum.rewards.gold), color: C.gold },
-        { icon: 'ic_xp', label: fmt(sum.rewards.xp), color: C.cream },
-      ];
-      if (sum.rewards.gems > 0) tiles.splice(1, 0, { icon: 'gem', label: String(sum.rewards.gems), color: C.blue });
-      if (sum.item) tiles.push({ label: RARITY_NAMES[sum.item.rarity], color: '#' + RARITY_COLORS[sum.item.rarity].toString(16).padStart(6, '0'), item: true });
-      const tw = 104;
-      const total = tiles.length * tw + 24;
-      c.add(nine(this, 0, 406, 'panel_wood', total + 16, 124, 24));
-      tiles.forEach((t, i) => {
-        // מימין לשמאל
-        const x = total / 2 - 12 - tw / 2 - i * tw;
-        const tile = this.add.container(x, 406);
-        tile.add(nine(this, 0, 0, 'panel_card', 92, 96, 14));
-        if (t.item && sum.item) tile.add(itemIcon(this, 0, -12, sum.item, sum.item.slot, 60));
-        else tile.add(img(this, 0, -14, t.icon!, 0.95));
-        tile.add(txt(this, 0, 30, t.label, 19, t.color, { weight: '900' }));
-        c.add(tile);
-        tile.setScale(0);
-        this.tweens.add({ targets: tile, scale: 1, delay: 1200 + i * 130, duration: 240, ease: 'Back.Out', onStart: () => audio.play('coin') });
-      });
-      const lines: string[] = [];
-      if (sum.item) lines.push(`פריט חדש: ${itemName(sum.item)}`);
-      if (sum.fallen > 0) lines.push(fallenText(sum.fallen, sum.returned, 'חזרו למחנה', 'חזר למחנה'));
-      if (sum.levelUps > 0) {
-        lines.push(`הגיבור עלה לרמה ${s.heroLvl}!`);
-        for (const id of UNIT_IDS) if (UNITS[id].unlock > lvlBefore && UNITS[id].unlock <= s.heroLvl) lines.push(`יחידה חדשה נפתחה: ${UNITS[id].name}`);
-      }
-      lines.slice(0, 3).forEach((l, i) => c.add(txt(this, 0, 492 + i * 28, l, 21, i === 0 && sum.item ? C.cream : C.gold, { weight: '900' })));
-      const last = this.level >= LEVEL_COUNT;
-      c.add(button(this, 150, 626, 264, 80, last ? 'למפה' : 'המשך', 'orange', () => go(this, 'Map', { focus: Math.min(LEVEL_COUNT, this.level + 1) }), { size: 38 }));
-      c.add(button(this, -150, 626, 264, 80, 'שחק שוב', 'brown', () => go(this, 'Battle', { level: this.level }), { size: 34 }));
-      if (last && sum.firstClear) c.add(txt(this, 0, 574, 'כל הכבוד! הבסת את שר השדים והצלת את הממלכה!', 24, C.cream, { weight: '900' }));
-    } else {
-      c.add(nine(this, 0, 330, 'panel_parch', 620, 250, 22));
-      c.add(txt(this, 0, 240, this.sim.hero.hp > 0 ? 'נסוגת מהקרב' : 'הגיבור נפל בקרב', 30, C.ink, { weight: '900' }));
-      const tips = ['שדרג את הצבא או את הציוד', 'גייס חיילים נוספים למילוי הצבא', 'חזור לשלבים קודמים כדי לאסוף זהב'];
-      tips.forEach((t, i) => {
-        c.add(img(this, 250, 292 + i * 42, 'ic_up', 0.5));
-        c.add(txt(this, 222, 292 + i * 42, t, 23, C.brown, { ox: 1, weight: '700' }));
-      });
-      if (sum.fallen > 0) c.add(txt(this, 0, 428, fallenText(sum.fallen, sum.returned, 'נסוגו למחנה', 'נסוג למחנה'), 20, '#8a1c1c', { weight: '900' }));
-      c.add(button(this, 150, 560, 264, 80, 'נסה שוב', 'orange', () => go(this, 'Battle', { level: this.level }), { size: 36 }));
-      c.add(button(this, -150, 560, 264, 80, 'למחנה', 'brown', () => go(this, 'Home'), { size: 36 }));
-    }
+    const newUnits = UNIT_IDS.filter((id) => isUnlocked(s, id) && !before.includes(id));
+    const retreated = this.sim.hero.hp > 0;
+    this.time.delayedCall(win ? 700 : 500, () =>
+      showResult(this, { mode: this.mode, level: this.level, levelName: this.lv.name, sum, newUnits, retreated, modifier: this.challenge?.modifier, time: this.sim.time }, (k, x, y, opt) => this.spawnFx(k, x, y, opt)),
+    );
   }
 }
-
-void CHARS;

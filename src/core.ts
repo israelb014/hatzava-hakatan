@@ -1,6 +1,6 @@
 // מצב גלובלי, מעבר בין מסכים ושמירה
 import Phaser from 'phaser';
-import { type Save, loadSave, storeSave, SAVE_KEY } from './game/save';
+import { type Save, loadSaveFull, storeSave } from './game/save';
 import { UNIT_IDS } from './game/data';
 import { ensureDaily } from './game/economy';
 import { audio } from './audio';
@@ -64,28 +64,22 @@ export const G = {
   save: null as unknown as Save,
   /** יחס רזולוציה פנימי (1 עד 1.5) */
   res: 1,
-  /** גרסת PWA חדשה מחכה - תוחל במעבר המסך הבא */
-  applyUpdate: null as null | (() => void),
   transitioning: false,
   /** מספר החיילים שעברו למילואים בהמרת שמירה ישנה (להצגת הודעה חד-פעמית) */
   movedToReserve: 0,
+  /** כפתור החזרה של אנדרואיד: מחזיר true אם המסך הנוכחי טיפל בו */
+  onBack: null as null | (() => boolean),
 };
 
 export function initSave() {
-  let oldVersion = 0;
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    oldVersion = JSON.parse(raw ?? '{}').v ?? 0;
-    // לפני המרת שמירה מגרסה ישנה שומרים עותק שלה, ליתר ביטחון
-    if (raw && oldVersion === 1) localStorage.setItem(SAVE_KEY + '-backup-1', raw);
-  } catch {
-    oldVersion = 0;
-  }
-  G.save = loadSave(localStorage);
-  if (oldVersion === 1) for (const id of UNIT_IDS) G.movedToReserve += G.save.reserve[id];
+  const { save, fromVersion } = loadSaveFull(localStorage);
+  G.save = save;
+  // שמירה מגרסה 1: חיילים שחרגו מהקיבולת עברו למילואים - מציגים הודעה פעם אחת
+  if (fromVersion === 1) for (const id of UNIT_IDS) G.movedToReserve += G.save.reserve[id];
   ensureDaily(G.save);
   audio.sfxOn = G.save.settings.sfx;
   audio.musicOn = G.save.settings.music;
+  audio.setVolumes(G.save.settings.musicVol, G.save.settings.sfxVol);
   persist();
 }
 
@@ -100,19 +94,15 @@ export function setupScene(scene: Phaser.Scene) {
   cam.fadeIn(160, 24, 14, 8);
   G.transitioning = false;
   scene.input.setTopOnly(true);
+  // כפתור החזרה של אנדרואיד: ממסכי המשנה חוזרים למחנה; במחנה האפליקציה עוברת לרקע
+  const key = scene.scene.key;
+  if (key !== 'Battle') G.onBack = key === 'Home' ? null : () => (go(scene, 'Home'), true);
 }
 
 export function go(scene: Phaser.Scene, key: string, data?: object) {
   if (G.transitioning) return;
   G.transitioning = true;
   persist();
-  // עדכון גרסה לעולם לא באמצע קרב - רק במעבר בין מסכי התפריט
-  if (G.applyUpdate && key !== 'Battle') {
-    const f = G.applyUpdate;
-    G.applyUpdate = null;
-    f();
-    return;
-  }
   ensureDaily(G.save);
   const cam = scene.cameras.main;
   cam.fadeOut(130, 24, 14, 8);

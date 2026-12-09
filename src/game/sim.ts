@@ -1,6 +1,6 @@
 // סימולציית הקרב - לוגיקה טהורה ללא תלות בתצוגה.
 // הסצנה קוראת ל-step() ומציירת לפי הישויות והאירועים.
-import { type EnemyId, type LevelDef, type Role, type UnitId, ENEMIES, UNITS, FORMATION_ORDER, HEAL_TARGETS, BOSS_SPECIAL, SKILL_CD } from './data';
+import { type EnemyId, type LevelDef, type Role, type UnitId, ENEMIES, UNITS, FORMATION_ORDER, HEAL_TARGETS, BOSS_SPECIAL, BOSS_SUMMON, SKILL_CD } from './data';
 import { type HeroStats, type Rng, unitMult, skillPower } from './economy';
 
 /** רוחב שדה הקרב - רחב בהרבה מהמסך, המצלמה עוקבת אחרי הקרב */
@@ -44,6 +44,23 @@ export interface Ent {
   unitId: UnitId | null;
   /** רדיוס הגוף, למרווח בין חיילים */
   r: number;
+  /** הרעלה שהיחידה גורמת (חלק מהתקיפה בכל שנייה) */
+  poison: number;
+  /** הרעלה פעילה על היחידה */
+  poisonDps: number;
+  poisonT: number;
+  poisonAcc: number;
+  /** בהשראת המתופף (שניות שנותרו) */
+  insp: number;
+  /** עוצמת ההשראה שהמתופף נותן */
+  aura: number;
+  auraT: number;
+  taunt: boolean;
+  pierce: boolean;
+  /** חלק הנזק מחצים וכשפים שנספג */
+  rangedTaken: number;
+  splitInto: EnemyId | null;
+  healMult: number;
 }
 
 export type SimEvent =
@@ -54,6 +71,8 @@ export type SimEvent =
   | { t: 'die'; e: Ent }
   | { t: 'shot'; kind: 'arrow' | 'bolt' | 'darrow' | 'heal'; x0: number; y0: number; x1: number; y1: number; dur: number; side: 0 | 1 }
   | { t: 'splash'; x: number; y: number; r: number }
+  | { t: 'aura'; e: Ent }
+  | { t: 'poison'; e: Ent }
   | { t: 'telegraph'; x: number; r: number; dur: number }
   | { t: 'blast'; x: number; r: number }
   | { t: 'wave'; n: number; total: number }
@@ -109,7 +128,10 @@ export class BattleSim {
   sent: Partial<Record<UnitId, number>> = {};
   lost: Partial<Record<UnitId, number>> = {};
   bossEnt: Ent | null = null;
+  /** אויבים שנוספו במהלך הקרב (זימונים, גולמים שהתפרקו) */
+  extra = 0;
   private nextId = 1;
+  private compactT = 3;
   private shots: Shot[] = [];
   private tele: Telegraph[] = [];
   private waveTimer = 0.6;
@@ -161,6 +183,18 @@ export class BattleSim {
       invuln: 0,
       unitId: null,
       r: 18,
+      poison: 0,
+      poisonDps: 0,
+      poisonT: 0,
+      poisonAcc: 0,
+      insp: 0,
+      aura: 0,
+      auraT: 0,
+      taunt: false,
+      pierce: false,
+      rangedTaken: 1,
+      splitInto: null,
+      healMult: 1,
     };
     this.ents.push(e);
     return e;
@@ -210,6 +244,10 @@ export class BattleSim {
       e.splash = d.splash ?? 0;
       e.knock = d.knock ?? 0;
       e.bonusBig = d.bonusBig ?? 1;
+      e.pierce = !!d.pierce;
+      e.taunt = !!d.taunt;
+      e.aura = d.aura ?? 0;
+      e.auraT = this.rng() * 0.4;
     });
     for (const e of this.ents) this.events.push({ t: 'spawn', e });
   }
@@ -220,6 +258,15 @@ export class BattleSim {
     const e = this.mk(1, kind, d.role, x, y, d.hp * lv.mult, d.atk * lv.atkMult, d.def * (1 + (lv.mult - 1) * 0.3), d.range, d.speed, d.cd);
     e.big = !!d.big;
     e.knock = d.knock ?? 0;
+    e.poison = d.poison ?? 0;
+    e.healMult = d.healMult ?? 1;
+    e.rangedTaken = d.rangedTaken ?? 1;
+    e.splitInto = d.splitInto ?? null;
+    const sp = lv.speedMult ?? 1;
+    if (sp !== 1) {
+      e.speed *= sp;
+      e.cd /= 1 + (sp - 1) * 0.5;
+    }
     e.r = d.role === 'boss' ? 46 : d.big ? 28 : kind === 'imp' ? 15 : 18;
     if (d.role === 'boss') {
       e.boss = true;
@@ -280,7 +327,9 @@ export class BattleSim {
     for (const o of this.ents) {
       if (o.dead || o.side === e.side) continue;
       // העדפה לאויב באותו נתיב
-      const d = Math.abs(o.x - e.x) + Math.abs(o.y - e.y) * 90;
+      let d = Math.abs(o.x - e.x) + Math.abs(o.y - e.y) * 90;
+      // אביר מגן מושך אליו את האויבים הקרובים
+      if (o.taunt && d < 300) d *= 0.35;
       if (d < bd) {
         bd = d;
         best = o;
@@ -289,10 +338,17 @@ export class BattleSim {
     return best;
   }
 
-  private dmg(src: Ent, tgt: Ent, base: number, big = false) {
+  private dmg(src: Ent, tgt: Ent, base: number, big = false, ranged = false) {
     if (tgt.dead || tgt.invuln > 0) return;
     let d = base * (0.9 + this.rng() * 0.2);
     if (src.side === 0 && this.buff > 0) d *= 1.3;
+    if (src.insp > 0) d *= 1 + this.inspPower;
+    if (ranged) d *= tgt.rangedTaken;
+    if (src.poison > 0 && !tgt.boss) {
+      if (tgt.poisonT <= 0) this.events.push({ t: 'poison', e: tgt });
+      tgt.poisonDps = Math.max(tgt.poisonDps, src.atk * src.poison);
+      tgt.poisonT = 3;
+    }
     if (tgt.big && src.bonusBig > 1) d *= src.bonusBig;
     d = Math.max(1, (d * 100) / (100 + tgt.def));
     tgt.hp -= d;
@@ -316,6 +372,11 @@ export class BattleSim {
     e.dead = true;
     this.events.push({ t: 'die', e });
     if (e.side === 1) this.kills++;
+    // גולם חול מתפרק לשני עקרבים
+    if (e.splitInto && e.side === 1) {
+      for (let i = 0; i < 2; i++) this.spawnEnemy(e.splitInto, Math.min(FIELD_W - 50, e.x + 10 + i * 26), Math.min(0.95, Math.max(0.05, e.y + (i ? 0.16 : -0.16))));
+      this.extra += 2;
+    }
     else if (e.unitId) this.lost[e.unitId] = (this.lost[e.unitId] ?? 0) + 1;
   }
 
@@ -416,6 +477,25 @@ export class BattleSim {
 
     if (this.cfg.autoHero) this.autoHero();
 
+    // הרעלה והשראה
+    for (const e of this.ents) {
+      if (e.dead) continue;
+      if (e.insp > 0) e.insp -= dt;
+      if (e.poisonT > 0) {
+        e.poisonT -= dt;
+        const d = e.poisonDps * dt;
+        e.hp -= d;
+        e.poisonAcc += d;
+        if (e.poisonAcc >= 1 && (e.poisonT <= 0 || e.poisonAcc > e.maxHp * 0.04)) {
+          this.events.push({ t: 'hit', e, dmg: Math.round(e.poisonAcc), big: false, hero: false });
+          e.poisonAcc = 0;
+        }
+        if (e.poisonT <= 0) e.poisonDps = 0;
+        if (e.hp <= 0) this.kill(e);
+        if (this.state !== 'run') return;
+      }
+    }
+
     for (const e of this.ents) {
       if (e.dead) continue;
       if (e.invuln > 0) e.invuln -= dt;
@@ -431,6 +511,7 @@ export class BattleSim {
       }
       if (e.hero) this.stepHero(e, dt);
       else if (e.role === 'healer') this.stepHealer(e, dt);
+      else if (e.role === 'support') this.stepSupport(e, dt);
       else this.stepUnit(e, dt);
       if (this.state !== 'run') break;
     }
@@ -448,9 +529,31 @@ export class BattleSim {
         this.events.push({ t: 'splash', x: cx, y: s.target.y, r: s.splash });
         for (const o of this.ents) {
           if (o.dead || o.side === s.src.side) continue;
-          if (Math.abs(o.x - cx) <= s.splash) this.dmg(s.src, o, o === s.target ? s.dmg : s.dmg * 0.6);
+          if (Math.abs(o.x - cx) <= s.splash) this.dmg(s.src, o, o === s.target ? s.dmg : s.dmg * 0.6, false, true);
         }
-      } else if (!s.target.dead) this.dmg(s.src, s.target, s.dmg);
+      } else if (!s.target.dead) {
+        this.dmg(s.src, s.target, s.dmg, false, true);
+        // צלף: החץ חודר ופוגע גם באויב שמאחור
+        if (s.src.pierce) {
+          const dir = s.src.side === 0 ? 1 : -1;
+          let best: Ent | null = null;
+          let bd = 160;
+          for (const o of this.ents) {
+            if (o.dead || o.side === s.src.side || o === s.target) continue;
+            const dx = (o.x - s.target.x) * dir;
+            if (dx <= 0 || dx >= bd || Math.abs(o.y - s.target.y) > 0.3) continue;
+            bd = dx;
+            best = o;
+          }
+          if (best) this.dmg(s.src, best, s.dmg * 0.6, false, true);
+        }
+      }
+    }
+    // מנקים מדי פעם יחידות מתות מהרשימה
+    this.compactT -= dt;
+    if (this.compactT <= 0) {
+      this.compactT = 3;
+      this.ents = this.ents.filter((e) => !e.dead || e.hero);
     }
     // התקפות אזור של בוסים
     for (let i = this.tele.length - 1; i >= 0; i--) {
@@ -535,10 +638,47 @@ export class BattleSim {
     if (h.hp < h.maxHp * 0.4) this.usePotion();
   }
 
-  private frontAllies(): number {
+  private frontAllies(side: 0 | 1 = 0): number {
+    if (side === 1) {
+      let best = Infinity;
+      for (const e of this.ents) if (!e.dead && e.side === 1 && (e.role === 'melee' || e.role === 'boss') && e.x < best) best = e.x;
+      return best === Infinity ? FIELD_W - 300 : best;
+    }
     let best = 0;
     for (const e of this.ents) if (!e.dead && e.side === 0 && !e.hero && e.role === 'melee' && e.x > best) best = e.x;
     return best || this.hero.x;
+  }
+
+  /** עוצמת ההשראה של המתופף (נקבעת לפי המתופף החזק בצבא) */
+  private inspPower = 0.2;
+
+  /** מתופף: נשאר מאחורי החזית ומעניק השראה לחיילים סביבו */
+  private stepSupport(e: Ent, dt: number) {
+    e.moving = false;
+    const front = this.frontAllies(e.side);
+    const goal = front + (e.side === 0 ? -200 : 200);
+    if (Math.abs(goal - e.x) > 40) {
+      e.x += Math.sign(goal - e.x) * e.speed * dt;
+      e.face = goal >= e.x ? 1 : -1;
+      e.moving = true;
+    } else e.face = e.side === 0 ? 1 : -1;
+    e.auraT -= dt;
+    if (e.auraT > 0) return;
+    e.auraT = 0.4;
+    this.inspPower = Math.max(0.2, e.aura);
+    let any = false;
+    for (const o of this.ents) {
+      if (o.dead || o.side !== e.side || o === e) continue;
+      if (Math.abs(o.x - e.x) <= e.range) {
+        o.insp = 0.6;
+        any = true;
+      }
+    }
+    if (any && e.timer <= 0) {
+      e.timer = 1.6;
+      this.events.push({ t: 'attack', e });
+      this.events.push({ t: 'aura', e });
+    }
   }
 
   private healTarget(e: Ent, skip: Ent | null = null): Ent | null {
@@ -570,7 +710,7 @@ export class BattleSim {
           let cur: Ent | null = t;
           for (let i = 0; i < HEAL_TARGETS && cur; i++) {
             this.events.push({ t: 'shot', kind: 'heal', x0: e.x, y0: e.y, x1: cur.x, y1: cur.y, dur: 0.3, side: e.side });
-            this.heal(cur, e.atk);
+            this.heal(cur, e.atk * e.healMult);
             cur = i === 0 ? this.healTarget(e, t) : null;
           }
         }
@@ -581,14 +721,28 @@ export class BattleSim {
       e.moving = true;
       return;
     }
+    // שמאן הסופה: כשאין את מי לרפא הוא יורה כישוף קטן
+    if (e.side === 1) {
+      const foe = this.nearest(e);
+      if (foe && Math.abs(foe.x - e.x) <= e.range && e.timer <= 0) {
+        e.timer = e.cd;
+        e.face = foe.x >= e.x ? 1 : -1;
+        const d = Math.abs(foe.x - e.x);
+        const dur = 0.25 + d / 700;
+        this.events.push({ t: 'attack', e });
+        this.shots.push({ kind: 'bolt', src: e, target: foe, tx: foe.x, t: dur, dmg: e.atk, splash: 0 });
+        this.events.push({ t: 'shot', kind: 'bolt', x0: e.x, y0: e.y, x1: foe.x, y1: foe.y, dur, side: e.side });
+        return;
+      }
+    }
     // ללא פצועים - נשארת מאחורי החזית
-    const front = this.frontAllies();
-    const goal = front - 230;
+    const front = this.frontAllies(e.side);
+    const goal = front + (e.side === 0 ? -230 : 230);
     if (Math.abs(goal - e.x) > 40) {
       e.x += Math.sign(goal - e.x) * e.speed * dt;
       e.face = goal >= e.x ? 1 : -1;
       e.moving = true;
-    } else e.face = 1;
+    } else e.face = e.side === 0 ? 1 : -1;
   }
 
   /** מרווח מינימלי בין חיילים מאותו צד, כדי שלא ייערמו זה על זה */
@@ -669,7 +823,7 @@ export class BattleSim {
     if (d <= e.range) {
       e.face = toward;
       if (e.timer <= 0 && e.swing < 0) {
-        e.timer = e.cd;
+        e.timer = e.insp > 0 ? e.cd * 0.85 : e.cd;
         this.events.push({ t: 'attack', e });
         if (e.role === 'ranged' || e.role === 'mage') {
           const dur = 0.25 + d / 700;
@@ -708,7 +862,9 @@ export class BattleSim {
     const kind = BOSS_SPECIAL[e.kind] ?? 'blast';
     if (kind === 'summon' || kind === 'both') {
       const n = kind === 'both' ? 2 : 3;
-      for (let i = 0; i < n; i++) this.spawnEnemy('imp', e.x + 30 + this.rng() * 60, 0.1 + this.rng() * 0.8);
+      const what = BOSS_SUMMON[e.kind as EnemyId] ?? 'imp';
+      for (let i = 0; i < n; i++) this.spawnEnemy(what, Math.min(FIELD_W - 50, e.x + 30 + this.rng() * 60), 0.1 + this.rng() * 0.8);
+      this.extra += n;
     }
     if (kind === 'blast' || kind === 'both') {
       const r = 135;

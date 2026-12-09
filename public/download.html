@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#3a2415" />
+    <meta name="description" content="הורדת הצבא הקטן לאנדרואיד, חלונות ולינוקס, או משחק ישר בדפדפן" />
+    <title>הורדת הצבא הקטן</title>
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <style>
+      @font-face { font-family: 'Rubik'; font-weight: 700; font-display: swap; src: url('./fonts/rubik-hebrew-700-normal.woff2') format('woff2'); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+      @font-face { font-family: 'Rubik'; font-weight: 900; font-display: swap; src: url('./fonts/rubik-hebrew-900-normal.woff2') format('woff2'); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+      @font-face { font-family: 'Rubik'; font-weight: 700; font-display: swap; src: url('./fonts/rubik-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+      @font-face { font-family: 'Rubik'; font-weight: 900; font-display: swap; src: url('./fonts/rubik-latin-900-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+      :root {
+        --ink: #3a2415;
+        --wood: #9a602e;
+        --wood-dark: #4d2f17;
+        --gold: #f2c230;
+        --cream: #fff6dc;
+        --parch: #f6e7bf;
+        --orange: #f0702a;
+        --blue: #2f93e0;
+        --green: #59b93a;
+        --muted: #8a6a3a;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body {
+        min-height: 100vh;
+        font-family: 'Rubik', Arial, sans-serif;
+        color: var(--cream);
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(255, 201, 58, 0.22), transparent 60%),
+          repeating-linear-gradient(90deg, #4d2f17 0 46px, #45290f 46px 50px, #56341a 50px 96px, #3f250e 96px 100px);
+        padding: 24px 16px 40px;
+      }
+      main { max-width: 920px; margin: 0 auto; }
+      header { text-align: center; margin: 8px 0 22px; }
+      .logo { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 0 0 4px var(--ink), 0 10px 30px rgba(0, 0, 0, 0.5); }
+      h1 { font-weight: 900; font-size: clamp(40px, 9vw, 68px); margin: 14px 0 4px; color: #ffe9a8; text-shadow: 0 5px 0 var(--ink), 0 0 30px rgba(255, 201, 58, 0.45); }
+      .tag { font-weight: 700; font-size: 19px; opacity: 0.92; margin: 0; }
+      .ver { display: inline-block; margin-top: 12px; padding: 6px 16px; border-radius: 99px; background: rgba(28, 20, 16, 0.6); font-weight: 700; font-size: 15px; }
+      .ver b { direction: ltr; unicode-bidi: isolate; }
+      .play {
+        display: flex; align-items: center; justify-content: center; gap: 14px;
+        margin: 6px auto 26px; max-width: 560px; padding: 20px 24px 24px; border-radius: 24px; text-decoration: none;
+        color: var(--cream); font-weight: 900; font-size: clamp(26px, 6vw, 36px); text-shadow: 0 3px 0 var(--ink);
+        background: linear-gradient(#ff9a52, #e8641e); border: 4px solid var(--ink);
+        box-shadow: inset 0 -8px 0 rgba(0, 0, 0, 0.22), inset 0 4px 0 rgba(255, 255, 255, 0.3), 0 10px 26px rgba(0, 0, 0, 0.4);
+        transition: transform 0.1s ease;
+      }
+      .play:active { transform: translateY(3px) scale(0.98); }
+      .play svg { width: 40px; height: 40px; flex: none; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+      .card {
+        background: var(--wood); border: 4px solid var(--ink); border-radius: 22px; padding: 6px;
+        box-shadow: 0 0 0 3px var(--gold) inset, 0 10px 24px rgba(0, 0, 0, 0.4);
+      }
+      .card-in { background: var(--parch); color: var(--ink); border-radius: 16px; padding: 18px 18px 20px; height: 100%; display: flex; flex-direction: column; gap: 10px; }
+      .card h2 { margin: 0; font-weight: 900; font-size: 26px; display: flex; align-items: center; gap: 10px; }
+      .card h2 svg { width: 34px; height: 34px; flex: none; }
+      .card p { margin: 0; font-weight: 700; font-size: 16px; color: var(--muted); line-height: 1.45; flex: 1; }
+      .btn {
+        display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px 15px; border-radius: 16px;
+        border: 3px solid var(--ink); color: var(--cream); text-decoration: none; font-weight: 900; font-size: 20px; text-shadow: 0 2px 0 var(--ink);
+        box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.22), inset 0 3px 0 rgba(255, 255, 255, 0.3); transition: transform 0.08s ease;
+      }
+      .btn:active { transform: translateY(3px) scale(0.98); }
+      .btn svg { width: 22px; height: 22px; }
+      .green { background: linear-gradient(#7ad35a, #3f9a2a); }
+      .blue { background: linear-gradient(#5db4f2, #2478c8); }
+      .orange { background: linear-gradient(#ff9a52, #e8641e); }
+      .notes { margin-top: 26px; background: rgba(28, 20, 16, 0.55); border-radius: 18px; padding: 16px 20px; font-weight: 700; font-size: 16px; line-height: 1.6; }
+      .notes h3 { margin: 0 0 6px; font-weight: 900; font-size: 20px; color: #ffe9a8; }
+      .notes ul { margin: 0; padding-inline-start: 20px; }
+      footer { text-align: center; margin-top: 22px; font-size: 14px; opacity: 0.75; font-weight: 700; }
+      footer a { color: var(--cream); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img class="logo" src="./icons/icon-192.png" alt="" width="112" height="112" />
+        <h1>הצבא הקטן</h1>
+        <p class="tag">מגייסים צבא חמוד ויוצאים לקרב. חינם לגמרי, בלי פרסומות ובלי רכישות.</p>
+        <span class="ver" id="ver">הגרסה האחרונה</span>
+      </header>
+
+      <a class="play" href="./">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#3a2415" /><circle cx="24" cy="24" r="17" fill="#fff6dc" /><path d="M19 15 L34 24 L19 33 Z" fill="#e8641e" stroke="#3a2415" stroke-width="2.5" stroke-linejoin="round" /></svg>
+        לשחק עכשיו בדפדפן
+      </a>
+
+      <div class="grid">
+        <section class="card"><div class="card-in">
+          <h2>
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="4" width="22" height="40" rx="5" fill="#59b93a" stroke="#3a2415" stroke-width="3" /><rect x="17" y="10" width="14" height="24" rx="2" fill="#fff6dc" /><circle cx="24" cy="39" r="2.4" fill="#3a2415" /></svg>
+            אנדרואיד
+          </h2>
+          <p>קובץ APK. בהתקנה הראשונה צריך לאשר התקנה ממקור לא מוכר. עדכונים מותקנים מעל הגרסה הקודמת וההתקדמות נשמרת.</p>
+          <a class="btn green" href="https://github.com/israelb014/hatzava-hakatan/releases/latest/download/hatzava-hakatan.apk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+            הורדה לאנדרואיד
+          </a>
+        </div></section>
+
+        <section class="card"><div class="card-in">
+          <h2>
+            <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="27" rx="4" fill="#2f93e0" stroke="#3a2415" stroke-width="3" /><path d="M24 9 L24 32 M7 20 L41 20" stroke="#fff6dc" stroke-width="2.4" /><path d="M16 42 L32 42 M24 34 L24 42" stroke="#3a2415" stroke-width="3.2" stroke-linecap="round" /></svg>
+            חלונות
+          </h2>
+          <p>קובץ התקנה. אם מופיעה אזהרה כחולה, לוחצים על "מידע נוסף" ואז על "הפעל בכל זאת". המשחק מתעדכן לבד.</p>
+          <a class="btn blue" href="https://github.com/israelb014/hatzava-hakatan/releases/latest/download/hatzava-hakatan-setup.exe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+            הורדה לחלונות
+          </a>
+        </div></section>
+
+        <section class="card"><div class="card-in">
+          <h2>
+            <svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="30" rx="15" ry="13" fill="#fff6dc" stroke="#3a2415" stroke-width="3" /><circle cx="24" cy="16" r="10" fill="#3a2415" /><circle cx="20.5" cy="15" r="2.2" fill="#fff6dc" /><circle cx="27.5" cy="15" r="2.2" fill="#fff6dc" /><path d="M20 21 L24 24 L28 21 Z" fill="#f2c230" stroke="#3a2415" stroke-width="1.5" stroke-linejoin="round" /><ellipse cx="15" cy="43" rx="6" ry="3" fill="#f2c230" stroke="#3a2415" stroke-width="2" /><ellipse cx="33" cy="43" rx="6" ry="3" fill="#f2c230" stroke="#3a2415" stroke-width="2" /></svg>
+            לינוקס
+          </h2>
+          <p>קובץ AppImage. נותנים לו הרשאת הרצה ומפעילים. המשחק מתעדכן לבד.</p>
+          <a class="btn orange" href="https://github.com/israelb014/hatzava-hakatan/releases/latest/download/hatzava-hakatan.AppImage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+            הורדה ללינוקס
+          </a>
+        </div></section>
+      </div>
+
+      <section class="notes" id="notes" hidden>
+        <h3>מה חדש</h3>
+        <div id="notes-body"></div>
+      </section>
+
+      <footer>
+        <a href="https://github.com/israelb014/hatzava-hakatan/releases/latest">כל הקבצים והגרסאות</a>
+      </footer>
+    </main>
+    <script>
+      // מספר הגרסה ורשימת השינויים מהגרסה האחרונה ב-GitHub. הקישורים עובדים גם בלי זה.
+      fetch('https://api.github.com/repos/israelb014/hatzava-hakatan/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((rel) => {
+          if (!rel || !rel.tag_name) return;
+          const v = document.getElementById('ver');
+          v.textContent = 'הגרסה האחרונה: ';
+          const b = document.createElement('b');
+          b.textContent = rel.tag_name.replace(/^v/, '');
+          v.appendChild(b);
+          const lines = String(rel.body || '').split('\n').map((l) => l.trim()).filter((l) => /^[-*] /.test(l)).slice(0, 12);
+          if (!lines.length) return;
+          const ul = document.createElement('ul');
+          for (const l of lines) {
+            const li = document.createElement('li');
+            li.textContent = l.replace(/^[-*] /, '').replace(/\*\*/g, '');
+            ul.appendChild(li);
+          }
+          document.getElementById('notes-body').appendChild(ul);
+          document.getElementById('notes').hidden = false;
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>

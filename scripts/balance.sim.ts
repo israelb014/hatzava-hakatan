@@ -2,12 +2,13 @@
 // "חזרות" = כמה קרבות נוספים נדרשו לפני שהשלב נוצח (ניסיונות כושלים + חזרה לשלבים קודמים לאיסוף זהב).
 import { test } from 'vitest';
 import { newSave, type Save } from '../src/game/save';
-import { levelDef, UNIT_IDS, UNIT_SLOTS, SLOTS, REGIONS, type UnitId } from '../src/game/data';
+import { levelDef, UNIT_IDS, UNIT_SLOTS, SLOTS, REGIONS, REGION_START, REGION_LEN, LEVEL_COUNT, type UnitId } from '../src/game/data';
+import { hardLevelDef, applyHardBattle } from '../src/game/modes';
 import * as E from '../src/game/economy';
 import { BattleSim } from '../src/game/sim';
 
 // חלוקת המקומות בצבא שהשחקן האוטומטי שואף אליה (צבא מעורב)
-const W: Record<UnitId, number> = { sword: 3, archer: 3, spear: 2, mage: 2, healer: 1.4, samurai: 2.4, giant: 2.2 };
+const W: Record<UnitId, number> = { sword: 3, archer: 3, spear: 2, mage: 2, healer: 1.4, samurai: 2.4, giant: 2.2, sniper: 1.8, guardian: 1.8, drummer: 1 };
 const ONLY = (process.env.ONLY ?? '') as UnitId | '';
 
 export function spend(s: Save) {
@@ -41,20 +42,43 @@ export function spend(s: Save) {
   }
 }
 
-function fight(s: Save, n: number, seed: number) {
-  const sim = BattleSim.autoRun({ level: levelDef(n), hero: E.heroStats(s), army: s.units, skills: s.skills, potions: E.BASE_POTIONS, rng: E.mulberry32(seed) });
-  return { sim, sum: E.applyBattle(s, n, sim.outcome(), E.mulberry32(seed + 7)) };
+function fight(s: Save, n: number, seed: number, hard = false) {
+  const sim = BattleSim.autoRun({ level: hard ? hardLevelDef(n) : levelDef(n), hero: E.heroStats(s), army: s.units, skills: s.skills, potions: E.BASE_POTIONS, rng: E.mulberry32(seed) });
+  return { sim, sum: hard ? applyHardBattle(s, n, sim.outcome(), E.mulberry32(seed + 7)) : E.applyBattle(s, n, sim.outcome(), E.mulberry32(seed + 7)) };
+}
+
+/** מצב קשה אחרי סיום כל השלבים: כמה ניסיונות נדרשים לכל שלב (עם חזרה לשלבים רגילים לאיסוף זהב) */
+function hardRun(s: Save, seed: number): number[] {
+  const per: number[] = [];
+  for (let n = 1; n <= LEVEL_COUNT; n++) {
+    let tries = 0;
+    for (;;) {
+      spend(s);
+      const res = fight(s, n, seed * 7777 + n * 13 + tries, true);
+      if (res.sum.win) break;
+      tries++;
+      if (tries > 40) break;
+      for (let g = 0; g < 3; g++) {
+        fight(s, Math.max(1, LEVEL_COUNT - g * 5), seed * 555 + n * 7 + tries + g);
+        spend(s);
+      }
+    }
+    per.push(tries);
+    if (tries > 40) break;
+  }
+  return per;
 }
 
 test('balance', () => {
   const seeds = (process.env.SEEDS ?? '1,2,3,4,5,6,7,8,9,10,11,12').split(',').map(Number);
-  const per: number[][] = Array.from({ length: 48 }, () => []);
-  const stars: number[][] = Array.from({ length: 48 }, () => []);
+  const per: number[][] = Array.from({ length: LEVEL_COUNT }, () => []);
+  const stars: number[][] = Array.from({ length: LEVEL_COUNT }, () => []);
+  const hardPer: number[][] = [];
   let stuck = 0;
   for (const seed of seeds) {
     const s = newSave();
     const rows: string[] = [];
-    for (let n = 1; n <= 48; n++) {
+    for (let n = 1; n <= LEVEL_COUNT; n++) {
       let replays = 0;
       for (;;) {
         spend(s);
@@ -81,17 +105,23 @@ test('balance', () => {
       if (replays > 30) { stuck++; break; }
     }
     if (process.env.FULL) console.log(`--- seed ${seed}\n` + rows.join('\n'));
+    if (process.env.HARD && per[LEVEL_COUNT - 1].length) hardPer.push(hardRun(s, seed));
   }
   const lines: string[] = [];
-  for (let r = 0; r < 4; r++) {
-    const lv = per.slice(r * 12, r * 12 + 12);
+  for (let r = 0; r < REGIONS.length; r++) {
+    const a0 = REGION_START[r] - 1;
+    const lv = per.slice(a0, a0 + REGION_LEN[r]);
     const all = lv.flat();
     const worst = Math.max(0, ...all);
     const avgTotal = all.reduce((a, b) => a + b, 0) / seeds.length;
-    const st = stars.slice(r * 12, r * 12 + 12).flat();
-    const boss = lv[11];
+    const st = stars.slice(a0, a0 + REGION_LEN[r]).flat();
+    const boss = lv[REGION_LEN[r] - 1];
     lines.push(`${REGIONS[r]}: avg replays per run ${avgTotal.toFixed(1)}, worst level ${worst}, boss [${boss.join(',')}], avg stars ${(st.reduce((a, b) => a + b, 0) / Math.max(1, st.length)).toFixed(2)}`);
   }
   const bad = per.map((a, i) => ({ n: i + 1, m: Math.max(0, ...a) })).filter((x) => x.m > 3);
   console.log(`BALANCE seeds=${seeds.length}${ONLY ? ' only=' + ONLY : ''} stuck=${stuck}\n${lines.join('\n')}\nlevels over 3 replays: ${bad.length ? bad.map((b) => `${b.n}(${b.m})`).join(' ') : 'none'}\nper level worst: ${per.map((a) => Math.max(0, ...a)).join(',')}`);
+  if (hardPer.length) {
+    const worst = Array.from({ length: LEVEL_COUNT }, (_, i) => Math.max(0, ...hardPer.map((h) => h[i] ?? 99)));
+    console.log(`HARD runs=${hardPer.length} total tries per run: ${hardPer.map((h) => h.reduce((a, b) => a + b, 0)).join(',')}\nhard per level worst: ${worst.join(',')}`);
+  }
 });

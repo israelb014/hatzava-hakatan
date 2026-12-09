@@ -30,14 +30,23 @@ jobs:
         with:
           node-version: 22
       - id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          npm version patch --no-git-tag-version
-          VERSION=$(node -p "require('./package.json').version")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore: version $VERSION [skip ci]"
-          git push origin HEAD:main
+          CURRENT=$(node -p "require('./package.json').version")
+          # A version set by hand in package.json (e.g. a new minor version) is released as is.
+          # Otherwise, when that version was already released, bump the patch number.
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v$CURRENT" >/dev/null 2>&1; then
+            npm version patch --no-git-tag-version
+            VERSION=$(node -p "require('./package.json').version")
+            git add package.json package-lock.json
+            git commit -m "chore: version $VERSION [skip ci]"
+            git push origin HEAD:main
+          else
+            VERSION=$CURRENT
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Create draft release
@@ -45,8 +54,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.bump.outputs.version }}
-          gh release create "v$V" --draft --target "${{ steps.bump.outputs.sha }}" --title "הצבא הקטן $V" \
-            --notes "גרסה $V של הצבא הקטן. להורדה: קובץ APK לאנדרואיד, קובץ Setup.exe לחלונות, קובץ AppImage ללינוקס. לשחק בדפדפן: https://israelb014.github.io/hatzava-hakatan/"
+          # Hebrew release notes: release-notes/<version>.md if it exists, otherwise a short default.
+          if [ -f "release-notes/$V.md" ]; then
+            cp "release-notes/$V.md" notes.md
+          else
+            printf '%s\n' "גרסה $V של הצבא הקטן." "" "- תיקונים ושיפורים" "" "להורדה: קובץ APK לאנדרואיד, קובץ התקנה לחלונות, קובץ AppImage ללינוקס." "לשחק בדפדפן: https://israelb014.github.io/hatzava-hakatan/" "דף ההורדות: https://israelb014.github.io/hatzava-hakatan/download.html" > notes.md
+          fi
+          # Remove a leftover draft with the same tag from an earlier failed run.
+          gh release delete "v$V" --yes >/dev/null 2>&1 || true
+          gh release create "v$V" --draft --target "${{ steps.bump.outputs.sha }}" --title "הצבא הקטן $V" --notes-file notes.md
 
   test:
     name: Tests
