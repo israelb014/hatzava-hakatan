@@ -2,21 +2,18 @@
 import Phaser from 'phaser';
 import { G, W, L, go, setupScene, fmt, persist } from '../core';
 import { img } from '../art/svg';
-import { INTERIOR_OX } from '../art/bg';
-import { Puppet } from '../art/puppet';
+import { Actor } from '../art/actor';
+import { backdrop } from '../ui/scenery';
+import { currentLevel } from '../game/economy';
+import { regionOf } from '../game/data';
 import { button, topBar, txt, C, nine, toast, bar, setT, pressable, type TopBar, type Bar, type Btn, floatText } from '../ui/widgets';
 import { UNIT_IDS, UNITS, UNIT_SLOTS, UNIT_ROLE_TEXT, MAX_UNIT_LEVEL, type UnitId } from '../game/data';
 import { armySlots, capacity, freeSlots, isUnlocked, recruit, recruitCost, upgradeCost, upgradeUnit, unitStats, track, toReserve, fromReserve } from '../game/economy';
 import { audio } from '../audio';
 
+/** רקע התפריטים: האזור הנוכחי במערכה, מטושטש ומוחשך */
 export function interiorBg(scene: Phaser.Scene) {
-  scene.add.image(-INTERIOR_OX, 0, 'interior').setOrigin(0, 0);
-  for (const x of [105, 1175]) {
-    const gl = img(scene, x, 300, 'glow', 4).setTint(0xffa63a).setAlpha(0.35);
-    scene.tweens.add({ targets: gl, alpha: 0.2, duration: 480, yoyo: true, repeat: -1 });
-    const f = img(scene, x, 322, 'flame', 1.1);
-    scene.tweens.add({ targets: f, scaleY: f.scaleY * 1.18, scaleX: f.scaleX * 0.92, duration: 260, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-  }
+  backdrop(scene, regionOf(currentLevel(G.save)));
 }
 
 const slotText = (n: number) => (n === 1 ? 'תופס מקום אחד' : `תופס ${n} מקומות`);
@@ -31,7 +28,7 @@ export class ArmyScene extends Phaser.Scene {
   private cards: Card[] = [];
   private cap!: Bar;
   private resT!: Phaser.GameObjects.Text;
-  private puppets: Puppet[] = [];
+  private puppets: Actor[] = [];
   private hold: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
@@ -96,8 +93,8 @@ export class ArmyScene extends Phaser.Scene {
     this.add.container(x, y, [nine(this, 0, 0, 'panel_card', w, h, 16)]);
     const unlocked = isUnlocked(s, id);
     // הדמות מצוירת מתחת לשכבת הטקסט, ובגודל שלא מגיע לאזור השם
-    const p = new Puppet(this, id);
-    p.setChar(id, id === 'giant' ? 0.56 : id === 'guardian' ? 0.8 : 0.92).setPosition(x + 66, y + 44);
+    // הדמות פונה ימינה, בגובה קבוע שנכנס מתחת לשם
+    const p = new Actor(this, id).fit(id === 'giant' ? 100 : 94, 96).setPosition(x + 70, y + 30);
     this.puppets.push(p);
     const c = this.add.container(x, y);
     // לשם יש אזור משלו לכל רוחב הכרטיס; הגופן מתכווץ אם צריך

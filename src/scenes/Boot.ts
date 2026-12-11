@@ -1,16 +1,21 @@
 import Phaser from 'phaser';
-import { buildAtlas, buildTexture } from '../art/svg';
-import { charSprites } from '../art/chars';
+import { buildAtlas } from '../art/svg';
 import { uiSprites } from '../art/uikit';
-import { regionArt, interiorArt, mapArt, mapRegionW, BG_W, INTERIOR_W, SKY_COLORS, SKY_BOSS } from '../art/bg';
-import { REGIONS } from '../game/data';
+import { preloadArt, registerArt } from '../art/sprites';
 import { loadTextureCache, saveTextureCache } from '../art/texcache';
-import { VERSION } from '../core';
+import { VERSION, DEBUG } from '../core';
 
 
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
+  }
+
+  /** הציורים נטענים מקבצים (אחרי שה-service worker שמר אותם, גם בלי אינטרנט) */
+  preload() {
+    const arc = document.getElementById('boot-arc');
+    this.load.on('progress', (p: number) => arc?.setAttribute('stroke-dashoffset', String(314 * (1 - p * 0.5))));
+    preloadArt(this);
   }
 
   create() {
@@ -19,8 +24,8 @@ export class BootScene extends Phaser.Scene {
 
   private async build() {
     const arc = document.getElementById('boot-arc');
-    const prog = (p: number) => arc?.setAttribute('stroke-dashoffset', String(314 * (1 - p)));
-    const defs = [...charSprites(), ...uiSprites()];
+    const prog = (p: number) => arc?.setAttribute('stroke-dashoffset', String(314 * (1 - 0.5 - p * 0.5)));
+    const defs = uiSprites();
     const t0 = performance.now();
     const cached = await loadTextureCache(this, VERSION);
     if (cached) {
@@ -28,48 +33,30 @@ export class BootScene extends Phaser.Scene {
       this.finish(t0, true);
       return;
     }
-    await buildAtlas(this, defs, (p) => prog(p * 0.7));
-    let done = 0;
-    const jobs: Promise<void>[] = [];
-    const step = () => prog(0.7 + (++done / (REGIONS.length * 4 + 1)) * 0.3);
-    for (let r = 0; r < REGIONS.length; r++) {
-      const a = regionArt(r);
-      jobs.push(buildTexture(this, `far${r}`, BG_W, a.farH, a.far).then(step));
-      jobs.push(buildTexture(this, `mid${r}`, BG_W, a.midH, a.mid).then(step));
-      jobs.push(buildTexture(this, `ground${r}`, BG_W, a.groundH, a.ground).then(step));
-      jobs.push(buildTexture(this, `map${r}`, mapRegionW(r), 720, mapArt(r)).then(step));
-    }
-    jobs.push(buildTexture(this, 'interior', INTERIOR_W, 720, interiorArt()).then(step));
-    await Promise.all(jobs);
+    await buildAtlas(this, defs, prog);
     this.finish(t0, false);
     // שומרים את הטקסטורות במטמון ברקע, להפעלה הבאה
-    const keys = this.textures.getTextureKeys().filter((k) => /^(atlas\d+|far\d|mid\d|ground\d|map\d|interior)$/.test(k));
+    const keys = this.textures.getTextureKeys().filter((k) => /^atlas\d+$/.test(k));
     setTimeout(() => void saveTextureCache(this, VERSION, keys), 1500);
   }
 
   private finish(t0: number, cached: boolean) {
-    SKY_COLORS.forEach((c, r) => this.makeSky(`sky${r}`, c));
-    this.makeSky('skyboss', SKY_BOSS);
+    registerArt(this);
     this.makeDigits();
     (window as unknown as { __bootMs: number; __bootCached: boolean }).__bootMs = Math.round(performance.now() - t0);
     (window as unknown as { __bootCached: boolean }).__bootCached = cached;
     document.getElementById('boot-arc')?.setAttribute('stroke-dashoffset', '0');
     document.getElementById('boot')?.classList.add('hidden');
+    // מצב בדיקה: קפיצה ישירה למסך או לשלב
+    const sc = DEBUG?.get('scene') ?? (DEBUG?.has('level') ? 'Battle' : null);
+    if (sc) {
+      const level = Number(DEBUG!.get('level') ?? 1);
+      const mode = DEBUG!.get('mode') ?? 'normal';
+      const region = DEBUG!.get('region');
+      this.scene.start(sc, sc === 'Map' ? { focus: region !== null ? [1, 13, 25, 37, 49][Number(region)] : undefined, mode } : { level, mode });
+      return;
+    }
     this.scene.start('Home');
-  }
-
-  /** שמיים מצוירים: מעבר צבעים אנכי חלק, נמתח לכל רוחב המסך */
-  private makeSky(key: string, colors: string[]) {
-    const c = document.createElement('canvas');
-    c.width = 8;
-    c.height = 256;
-    const ctx = c.getContext('2d')!;
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 8, 256);
-    if (this.textures.exists(key)) this.textures.remove(key);
-    this.textures.addCanvas(key, c);
   }
 
   /** גופן ספרות מהיר למספרי הנזק */

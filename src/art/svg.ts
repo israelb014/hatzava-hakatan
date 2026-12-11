@@ -183,7 +183,7 @@ export function img(scene: Phaser.Scene, x: number, y: number, key: string, k = 
 /** מחליף פריים בתמונה קיימת (לשימוש חוזר באובייקטים) */
 export function setFrame(im: Phaser.GameObjects.Image, key: string, k = 1): void {
   const f = FRAMES[key];
-  im.setTexture(f.tex, key);
+  im.setTexture(f.tex, f.tex === key ? undefined : key);
   im.setOrigin(f.ox, f.oy);
   im.setScale(k / f.scale);
 }

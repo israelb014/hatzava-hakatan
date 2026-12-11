@@ -27,7 +27,7 @@ export interface ResultInfo {
 }
 
 export interface FxSpawner {
-  (key: string, x: number, y: number, o: { life: number; s0?: number; s1?: number; vx?: number; vy?: number; spin?: number; tint?: number; screen?: boolean }): void;
+  (key: string, x: number, y: number, o: { life: number; s0?: number; s1?: number; vx?: number; vy?: number; g?: number; spin?: number; tint?: number; screen?: boolean }): void;
 }
 
 export function fallenText(fallen: number, back: number, many: string, one: string): string {
@@ -107,6 +107,23 @@ export function showResult(scene: Phaser.Scene, r: ResultInfo, spawnFx: FxSpawne
     const tw = 104;
     const total = tiles.length * tw + 24;
     c.add(nine(scene, 0, 406, 'panel_wood', total + 16, 124, 24));
+    // תיבת אוצר: מופיעה סגורה, רועדת, ונפתחת עם מטבעות שעפים ממנה
+    const cx = -(total / 2 + 86);
+    const glow = img(scene, cx, 400, 'glow', 3.6).setTint(0xffd23e).setAlpha(0);
+    const chest = scene.add.image(cx, 406, 'icon_chest_closed').setScale(0);
+    c.add([glow, chest]);
+    scene.tweens.add({ targets: chest, scale: 1.55, delay: 750, duration: 300, ease: 'Back.Out' });
+    scene.tweens.add({ targets: chest, angle: { from: -9, to: 9 }, delay: 1080, duration: 70, yoyo: true, repeat: 3, ease: 'Sine.InOut', onComplete: () => {
+      chest.setAngle(0).setTexture('icon_chest_open').setScale(1.9);
+      scene.tweens.add({ targets: chest, scale: 1.55, duration: 260, ease: 'Back.Out' });
+      scene.tweens.add({ targets: glow, alpha: { from: 0.95, to: 0.45 }, duration: 600 });
+      audio.play('coin');
+      for (let k = 0; k < 12; k++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
+        const sp = 260 + Math.random() * 200;
+        spawnFx('coin', W / 2 + cx, 380, { life: 0.9, s0: 0.5, s1: 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 900, spin: (Math.random() - 0.5) * 10, screen: true });
+      }
+    } });
     tiles.forEach((t, i) => {
       // מימין לשמאל
       const x = total / 2 - 12 - tw / 2 - i * tw;
@@ -117,7 +134,7 @@ export function showResult(scene: Phaser.Scene, r: ResultInfo, spawnFx: FxSpawne
       tile.add(txt(scene, 0, 30, t.label, 19, t.color, { weight: '900' }));
       c.add(tile);
       tile.setScale(0);
-      scene.tweens.add({ targets: tile, scale: 1, delay: 1200 + i * 130, duration: 240, ease: 'Back.Out', onStart: () => audio.play('coin') });
+      scene.tweens.add({ targets: tile, scale: 1, delay: 1650 + i * 130, duration: 240, ease: 'Back.Out', onStart: () => audio.play('coin') });
     });
   } else if (r.mode === 'daily') {
     c.add(nine(scene, 0, 380, 'panel_parch', 560, 120, 22));

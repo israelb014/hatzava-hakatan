@@ -1,8 +1,8 @@
 // מצב גלובלי, מעבר בין מסכים ושמירה
 import Phaser from 'phaser';
-import { type Save, loadSaveFull, storeSave } from './game/save';
-import { UNIT_IDS } from './game/data';
-import { ensureDaily } from './game/economy';
+import { type Save, loadSaveFull, storeSave, newSave } from './game/save';
+import { UNIT_IDS, SLOTS, LEVEL_COUNT } from './game/data';
+import { ensureDaily, makeItem } from './game/economy';
 import { audio } from './audio';
 
 declare const __APP_VERSION__: string;
@@ -71,8 +71,45 @@ export const G = {
   onBack: null as null | (() => boolean),
 };
 
+/**
+ * מצב בדיקה לדפדפן בלבד: ?debug&level=N[&mode=hard|daily][&save=full]
+ * קופץ ישר לשלב לצורך צילומי מסך. בזמן מצב בדיקה שום דבר לא נכתב לשמירה.
+ */
+export const DEBUG: URLSearchParams | null = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('debug')) return null;
+    const w = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
+    if (w.Capacitor?.isNativePlatform?.() || /electron/i.test(navigator.userAgent)) return null;
+    return q;
+  } catch {
+    return null;
+  }
+})();
+
+/** שמירה מדומה בזיכרון למצב בדיקה (התקדמות מלאה) */
+function debugFullSave(): Save {
+  const s = newSave();
+  s.gold = 98765;
+  s.gems = 432;
+  s.heroLvl = 34;
+  s.heroXp = 120;
+  s.tutorialDone = true;
+  s.stars = new Array(LEVEL_COUNT).fill(3);
+  s.stars[LEVEL_COUNT - 1] = 0;
+  s.stars[LEVEL_COUNT - 2] = 2;
+  for (const id of UNIT_IDS) s.units[id] = { lvl: 12, count: 4 };
+  s.units.giant.count = 2;
+  for (let i = 0; i < SLOTS.length; i++) {
+    s.equip[SLOTS[i]] = makeItem(s.nextItemId++, SLOTS[i], (i + 1) % 5, 40);
+  }
+  for (let i = 0; i < 10; i++) s.inv.push(makeItem(s.nextItemId++, SLOTS[i % SLOTS.length], (i + 2) % 5, 30));
+  return s;
+}
+
 export function initSave() {
-  const { save, fromVersion } = loadSaveFull(localStorage);
+  const full = DEBUG?.get('save') === 'full';
+  const { save, fromVersion } = full ? { save: debugFullSave(), fromVersion: 3 } : loadSaveFull(localStorage);
   G.save = save;
   // שמירה מגרסה 1: חיילים שחרגו מהקיבולת עברו למילואים - מציגים הודעה פעם אחת
   if (fromVersion === 1) for (const id of UNIT_IDS) G.movedToReserve += G.save.reserve[id];
@@ -84,6 +121,7 @@ export function initSave() {
 }
 
 export function persist() {
+  if (DEBUG) return;
   storeSave(localStorage, G.save);
 }
 
@@ -91,7 +129,10 @@ export function setupScene(scene: Phaser.Scene) {
   const cam = scene.cameras.main;
   cam.setZoom(G.res);
   cam.centerOn(W / 2, H / 2);
-  cam.fadeIn(160, 24, 14, 8);
+  // מעבר רך: דהייה פנימה עם התקרבות קלה
+  cam.fadeIn(260, 24, 14, 8);
+  cam.setZoom(G.res * 1.025);
+  scene.tweens.add({ targets: cam, zoom: G.res, duration: 320, ease: 'Cubic.Out' });
   G.transitioning = false;
   scene.input.setTopOnly(true);
   // כפתור החזרה של אנדרואיד: ממסכי המשנה חוזרים למחנה; במחנה האפליקציה עוברת לרקע
@@ -105,7 +146,8 @@ export function go(scene: Phaser.Scene, key: string, data?: object) {
   persist();
   ensureDaily(G.save);
   const cam = scene.cameras.main;
-  cam.fadeOut(130, 24, 14, 8);
+  cam.fadeOut(190, 24, 14, 8);
+  scene.tweens.add({ targets: cam, zoom: G.res * 0.985, duration: 190, ease: 'Quad.In' });
   cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
 }
 

@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { G, W, V, go, setupScene, fmt, persist } from '../core';
 import { img } from '../art/svg';
-import { MAP_REGION_W, mapRegionW } from '../art/bg';
+import { charIcon, REGION_BG } from '../art/sprites';
 import { button, topBar, txt, C, nine, modal, toast, pressable, type TopBar } from '../ui/widgets';
 import { REGIONS, LEVEL_COUNT, levelDef, ENEMIES, ENEMY_TIP, CAMPAIGN_END, type EnemyId, type LevelDef } from '../game/data';
 import { currentLevel, isLevelUnlocked, levelRewards, recommendedPower, totalPower, isBossLevel, POTION_COST, MAX_EXTRA_POTIONS, BASE_POTIONS } from '../game/economy';
@@ -10,6 +10,9 @@ import { audio } from '../audio';
 import { hardUnlocked, isHardLevelUnlocked, currentHardLevel, hardLevelDef, hardRewards } from '../game/modes';
 import { L } from '../core';
 
+/** רוחב כל אזור במפה: 12 שלבים ב-1100 יחידות */
+const MAP_REGION_W = 1100;
+const mapRegionW = (r: number) => Math.round((MAP_REGION_W * [12, 12, 12, 12, 15][r]) / 12);
 const REGION_X = REGIONS.map((_, r) => REGIONS.slice(0, r).reduce((a, __, k) => a + mapRegionW(k), 0));
 const WORLD_W = REGION_X[REGIONS.length - 1] + mapRegionW(REGIONS.length - 1);
 export const nodeX = (i: number) => 52 + i * (MAP_REGION_W / 12);
@@ -36,7 +39,7 @@ export class MapScene extends Phaser.Scene {
     this.hard = data?.mode === 'hard' && hardUnlocked(G.save);
     const s = G.save;
     this.world = this.add.container(0, 0);
-    for (let r = 0; r < REGIONS.length; r++) this.world.add(this.add.image(REGION_X[r], 0, `map${r}`).setOrigin(0, 0));
+    this.paintRegions();
     // השביל
     const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(-40, nodeY(-1))];
     for (let i = 0; i < LEVEL_COUNT; i++) pts.push(new Phaser.Math.Vector2(nodeX(i), nodeY(i) + 8));
@@ -86,6 +89,43 @@ export class MapScene extends Phaser.Scene {
       if (!this.modalOpen) this.scrollX = this.clamp(this.scrollX + dx + dy);
     });
     setupScene(this);
+  }
+
+  /**
+   * רקע המפה: הציור של כל אזור, מטושטש ומוחשך, עם מעבר רך בין אזור לאזור.
+   * כל תמונה גולשת מעט לאזור הבא, ושם היא דועכת בהדרגה.
+   */
+  private paintRegions() {
+    const FEATHER = 220;
+    for (let r = 0; r < REGIONS.length; r++) {
+      const key = `bgb_${Math.min(r, REGION_BG.length - 1)}`;
+      const name = `mapbg_${r}`;
+      const w = mapRegionW(r) + (r < REGIONS.length - 1 ? FEATHER : 0);
+      if (!this.textures.exists(name)) {
+        const src = this.textures.get(key).getSourceImage() as HTMLCanvasElement;
+        const H0 = 720;
+        const c = document.createElement('canvas');
+        c.width = Math.round(w / 2);
+        c.height = H0 / 2;
+        const ctx = c.getContext('2d')!;
+        ctx.imageSmoothingQuality = 'high';
+        const s = Math.max(c.width / src.width, c.height / src.height);
+        ctx.drawImage(src, (c.width - src.width * s) / 2, (c.height - src.height * s) / 2, src.width * s, src.height * s);
+        if (r < REGIONS.length - 1) {
+          // הקצה הימני דועך לשקיפות, מעל תחילת האזור הבא
+          ctx.globalCompositeOperation = 'destination-out';
+          const fw = FEATHER / 2;
+          const g = ctx.createLinearGradient(c.width - fw, 0, c.width, 0);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(1, 'rgba(0,0,0,1)');
+          ctx.fillStyle = g;
+          ctx.fillRect(c.width - fw, 0, fw, c.height);
+        }
+        this.textures.addCanvas(name, c);
+      }
+    }
+    // מציירים מהאחרון לראשון, כך שהקצה הדועך של כל אזור מונח מעל האזור הבא
+    for (let r = REGIONS.length - 1; r >= 0; r--) this.world.add(this.add.image(REGION_X[r], 0, `mapbg_${r}`).setOrigin(0, 0).setScale(2));
   }
 
   /** לשוניות מצב: רגיל / קשה (מצב קשה נפתח אחרי סיום המערכה) */
@@ -204,8 +244,8 @@ export class MapScene extends Phaser.Scene {
     kinds.forEach((kind, j) => {
       const ex = 160 - j * step;
       const big = ENEMIES[kind].role === 'boss';
-      c.add(img(this, ex, -18, `${kind}_head`, big ? k * 1.15 : k));
-      c.add(txt(this, ex, 8, `×${counts.get(kind)}`, 19, C.ink, { weight: '900' }));
+      c.add(charIcon(this, ex, -32, kind, (big ? 78 : 68) * Math.min(1, k / 0.8), -1));
+      c.add(txt(this, ex, 10, `×${counts.get(kind)}`, 19, C.ink, { weight: '900' }));
     });
     const tipKind = kinds.find((kd) => ENEMY_TIP[kd]);
     if (tipKind) c.add(txt(this, 0, 32, `${ENEMIES[tipKind].name}: ${ENEMY_TIP[tipKind]}`, 17, '#8a1c1c', { weight: '700' }));

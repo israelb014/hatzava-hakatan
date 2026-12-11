@@ -2,19 +2,19 @@
 import Phaser from 'phaser';
 import { G, W, L, R, go, persist, setupScene, fmt } from '../core';
 import { img } from '../art/svg';
-import { Puppet } from '../art/puppet';
-import { Scenery } from '../ui/scenery';
+import { Actor } from '../art/actor';
+import { charIcon } from '../art/sprites';
+import { backdrop } from '../ui/scenery';
 import { button, topBar, txt, C, roundBtn, nine, modal, type Modal, toast, pressable, slider } from '../ui/widgets';
-import { claimableCount, dayKey } from '../game/economy';
+import { claimableCount, dayKey, currentLevel } from '../game/economy';
 import { challengeUnlocked, currentStreak, todayChallenge, challengeRewards, MODIFIERS } from '../game/modes';
-import { REGIONS, CAMPAIGN_END } from '../game/data';
+import { REGIONS, CAMPAIGN_END, regionOf } from '../game/data';
 import { audio } from '../audio';
 import { openBackupDialog, confirmDialog, backupBeforeReset } from '../platform';
 import { newSave } from '../game/save';
 
 export class HomeScene extends Phaser.Scene {
-  private scenery!: Scenery;
-  private hero!: Puppet;
+  private actors: Actor[] = [];
   private flames: Phaser.GameObjects.Image[] = [];
   private t = 0;
 
@@ -25,28 +25,22 @@ export class HomeScene extends Phaser.Scene {
   create() {
     audio.setMode('camp');
     this.flames = [];
-    this.scenery = new Scenery(this, 0);
-    // אוהלים, דגל, מדורה, גדר
-    img(this, 150, 560, 'tent', 1.55);
-    img(this, 380, 520, 'tent', 1.2);
-    img(this, 70, 640, 'bush', 1.3);
-    img(this, L(40), 660, 'bush', 1.1);
-    img(this, R(1250), 700, 'bush', 1.2);
-    img(this, 880, 700, 'fence', 1.5);
-    img(this, 800, 560, 'fence', 0.9);
-    img(this, 560, 590, 'flag', 1.05);
-    img(this, 770, 690, 'rock', 1.3);
-    img(this, 255, 690, 'rock', 0.9);
-    const glow = img(this, 395, 640, 'glow', 4.2).setTint(0xffa63a).setAlpha(0.4);
-    this.tweens.add({ targets: glow, alpha: 0.22, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    img(this, 395, 668, 'logs', 1.5);
+    this.actors = [];
+    // המחנה על רקע האזור שבו נמצא הצבא עכשיו
+    backdrop(this, regionOf(currentLevel(G.save)), true);
+    // הגיבור וחיילים סביב המדורה
+    const fx = 420;
+    const glow = img(this, fx, 610, 'glow', 6).setTint(0xffa63a).setAlpha(0.5);
+    this.tweens.add({ targets: glow, alpha: 0.3, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.actors.push(new Actor(this, 'archer').fit(112).setPosition(250, 616));
+    this.actors.push(new Actor(this, 'sword').fit(118).setPosition(560, 628));
+    this.actors.push(new Actor(this, 'hero').fit(180, 200).setPosition(700, 668));
+    img(this, fx, 668, 'logs', 1.5);
     for (let i = 0; i < 3; i++) {
-      const f = img(this, 395 + (i - 1) * 22, 660, 'flame', i === 1 ? 1.75 : 1.15);
+      const f = img(this, fx + (i - 1) * 22, 660, 'flame', i === 1 ? 1.75 : 1.15);
       f.setData('b', f.scaleY).setData('p', i * 2.1);
       this.flames.push(f);
     }
-    this.hero = new Puppet(this, 'hero');
-    this.hero.setChar('hero', 1.7).setPosition(640, 668);
 
     topBar(this);
     txt(this, W / 2, 46, 'מחנה', 60, C.cream, { weight: '900', sw: 9, shadow: true });
@@ -81,8 +75,7 @@ export class HomeScene extends Phaser.Scene {
   update(_t: number, dms: number) {
     const dt = Math.min(0.05, dms / 1000);
     this.t += dt;
-    this.scenery.tick(dt);
-    this.hero.tick(dt);
+    for (const a of this.actors) a.tick(dt);
     for (const f of this.flames) {
       const p = f.getData('p') as number;
       const b = f.getData('b') as number;
@@ -216,8 +209,8 @@ export class HomeScene extends Phaser.Scene {
     const step = Math.min(90, 460 / Math.max(1, kinds.length - 1));
     kinds.forEach((k, j) => {
       const ex = 230 - j * step;
-      c.add(img(this, ex, -46, `${k}_head`, 0.72));
-      c.add(txt(this, ex, -20, `×${counts.get(k)}`, 18, C.ink, { weight: '900' }));
+      c.add(charIcon(this, ex, -58, k, 52, -1));
+      c.add(txt(this, ex, -22, `×${counts.get(k)}`, 18, C.ink, { weight: '900' }));
     });
     // תוצאות ורצף
     const today = s.challenge.day === dayKey(new Date());

@@ -2,14 +2,14 @@
 import Phaser from 'phaser';
 import { G, W, go, setupScene, fmt, persist } from '../core';
 import { img } from '../art/svg';
-import { Puppet } from '../art/puppet';
+import { Actor } from '../art/actor';
 import { button, topBar, txt, C, nine, toast, modal, pressable, type TopBar, floatText } from '../ui/widgets';
 import { SLOTS, SLOT_NAMES, RARITY_COLORS, RARITY_NAMES, SKILL_NAMES, SKILL_DESC, MAX_SKILL_LEVEL, itemName, type Item, type Slot } from '../game/data';
 import { heroStats, equipItem, unequipItem, sellItem, sellValue, itemPower, skillCost, upgradeSkill, track } from '../game/economy';
 import { audio } from '../audio';
 import { interiorBg } from './Army';
 
-export const SLOT_ICON: Record<Slot, string> = { helmet: 'ic_helmet', armor: 'ic_armor', weapon: 'ic_sword', shield: 'ic_shield', gloves: 'ic_gloves', ring: 'ic_ring' };
+export const SLOT_ICON: Record<Slot, string> = { helmet: 'item_helmet', armor: 'item_armor', weapon: 'item_weapon', shield: 'item_shield', gloves: 'item_gloves', ring: 'item_ring' };
 const SLOT_POS: Record<Slot, [number, number]> = { helmet: [236, 222], armor: [236, 362], weapon: [640, 222], shield: [776, 222], gloves: [640, 362], ring: [776, 362] };
 const STAT_ROWS: { key: 'atk' | 'def' | 'hp' | 'spd'; label: string; icon: string }[] = [
   { key: 'atk', label: 'כוח', icon: 'ic_sword' },
@@ -20,10 +20,16 @@ const STAT_ROWS: { key: 'atk' | 'def' | 'hp' | 'spd'; label: string; icon: strin
 
 export function itemIcon(scene: Phaser.Scene, x: number, y: number, it: Item | null, slot: Slot, size = 84): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
+  // פריטים אפיים ואגדיים זוהרים
+  if (it && it.rarity >= 3) {
+    const gl = img(scene, 0, 0, 'glow', (size * 1.5) / 64).setTint(RARITY_COLORS[it.rarity]).setAlpha(0.75);
+    c.add(gl);
+    scene.tweens.add({ targets: gl, alpha: 0.35, scale: gl.scale * 1.08, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  }
   const bg = nine(scene, 0, 0, 'slot', size, size, 14);
   bg.setTint(it ? RARITY_COLORS[it.rarity] : 0x8a7a5a);
   c.add(bg);
-  const ic = img(scene, 0, 0, SLOT_ICON[slot], (size * 0.62) / 48);
+  const ic = img(scene, 0, 0, SLOT_ICON[slot], (size * 0.74) / 44);
   if (!it) ic.setAlpha(0.3).setTintFill(0x2b1a10);
   c.add(ic);
   return c;
@@ -31,7 +37,7 @@ export function itemIcon(scene: Phaser.Scene, x: number, y: number, it: Item | n
 
 export class HeroScene extends Phaser.Scene {
   private top!: TopBar;
-  private hero!: Puppet;
+  private hero!: Actor;
   private dyn!: Phaser.GameObjects.Container;
   private inv!: Phaser.GameObjects.Container;
   private tab: 'inv' | 'skills' = 'inv';
@@ -50,9 +56,9 @@ export class HeroScene extends Phaser.Scene {
     this.scrollX = 0;
     interiorBg(this);
     this.top = topBar(this, 'הגיבור');
-    img(this, 440, 470, 'shadow', 5);
-    this.hero = new Puppet(this, 'hero');
-    this.hero.setChar('hero', 1.75).setPosition(440, 462);
+    const gl = img(this, 440, 340, 'glow', 4.4).setTint(0xfff0b0).setAlpha(0.35);
+    this.tweens.add({ targets: gl, alpha: 0.2, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.hero = new Actor(this, 'hero').fit(170, 220).setPosition(440, 462);
     this.dyn = this.add.container(0, 0);
     nine(this, W / 2, 546, 'panel_wood', 1080, 150, 24);
     this.inv = this.add.container(0, 0);

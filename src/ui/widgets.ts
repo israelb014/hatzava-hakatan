@@ -162,13 +162,18 @@ export function pressable(scene: Phaser.Scene, c: Phaser.GameObjects.Container, 
   const sx = c.scaleX;
   const sy = c.scaleY;
   let down = false;
+  let y0 = c.y;
+  // לחיצה: הכפתור שוקע מעט ונמעך, ובשחרור קופץ חזרה
   const up = () => {
     down = false;
-    scene.tweens.add({ targets: c, scaleX: sx, scaleY: sy, duration: 90, ease: 'Back.Out' });
+    scene.tweens.killTweensOf(c);
+    scene.tweens.add({ targets: c, scaleX: sx, scaleY: sy, y: y0, duration: 140, ease: 'Back.Out' });
   };
   c.on('pointerdown', () => {
+    if (!down) y0 = c.y;
     down = true;
-    scene.tweens.add({ targets: c, scaleX: sx * 0.94, scaleY: sy * 0.92, duration: 60 });
+    scene.tweens.killTweensOf(c);
+    scene.tweens.add({ targets: c, scaleX: sx * 0.95, scaleY: sy * 0.91, y: y0 + 3, duration: 70, ease: 'Quad.Out' });
   });
   c.on('pointerout', () => down && up());
   c.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -189,10 +194,10 @@ export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: 
   const c = scene.add.container(x, y) as Btn;
   const bg = nine(scene, 0, 0, 'btn_' + color, w, h, Math.min(26, h / 2 - 2), Math.min(24, h / 2 - 4), Math.min(30, h / 2));
   c.add(bg);
-  const size = o.size ?? Math.round(h * 0.42);
+  const size = o.size ?? Math.round(h * 0.44);
   const price0: PriceItem[] | null = o.price ?? (o.sub ? [{ icon: o.subIcon, text: o.sub }] : null);
   const hasSub = !!price0;
-  const label_ = txt(scene, 0, hasSub ? -h * 0.2 : -h * 0.06, label, size, C.cream, { weight: '900', sw: Math.max(4, size * 0.2) });
+  const label_ = txt(scene, 0, hasSub ? -h * 0.2 : -h * 0.07, label, size, C.cream, { weight: '900', sw: Math.max(4, size * 0.22), shadow: true });
   c.add(label_);
   c.label = label_;
   if (o.icon) {
@@ -253,12 +258,18 @@ export function bar(scene: Phaser.Scene, x: number, y: number, w: number, h: num
       lastPct = pct;
       lastLab = lab;
       g.clear();
-      g.fillStyle(0x2b1a10, 1).fillRoundedRect(x - 3, y - 3, w + 6, h + 6, r + 3);
-      g.fillStyle(0x5c3a1c, 1).fillRoundedRect(x, y, w, h, r);
+      // מסגרת כהה עם שפת זהב, מסילה שקועה, ומילוי מבריק
+      g.fillStyle(0x2b1a10, 1).fillRoundedRect(x - 4, y - 4, w + 8, h + 8, r + 4);
+      g.lineStyle(1.5, 0xd8a845, 0.8).strokeRoundedRect(x - 2.5, y - 2.5, w + 5, h + 5, r + 2.5);
+      g.fillStyle(0x4a2c14, 1).fillRoundedRect(x, y, w, h, r);
+      g.fillStyle(0x000000, 0.25).fillRoundedRect(x, y, w, h * 0.4, { tl: r, tr: r, bl: 0, br: 0 });
       const fw = Math.max(pct > 0 ? h : 0, w * pct);
       if (fw > 0) {
-        g.fillStyle(color, 1).fillRoundedRect(x, y, fw, h, r);
-        g.fillStyle(0xffffff, 0.28).fillRoundedRect(x + 4, y + 2, Math.max(2, fw - 8), h * 0.36, h * 0.18);
+        const c = Phaser.Display.Color.IntegerToColor(color);
+        const darker = Phaser.Display.Color.GetColor(c.red * 0.72, c.green * 0.72, c.blue * 0.72);
+        g.fillStyle(darker, 1).fillRoundedRect(x, y, fw, h, r);
+        g.fillStyle(color, 1).fillRoundedRect(x, y, fw, h * 0.78, r);
+        g.fillStyle(0xffffff, 0.34).fillRoundedRect(x + 4, y + 2, Math.max(2, fw - 8), h * 0.32, h * 0.16);
       }
       if (t && lab !== undefined) setT(t, lab);
     },
@@ -278,7 +289,7 @@ export function versionLabel(scene: Phaser.Scene) {
 export function banner(scene: Phaser.Scene, title: string, y = 52, w = 400): Phaser.GameObjects.Container {
   const c = scene.add.container(W / 2, y);
   c.add(nine(scene, 0, 4, 'banner', w, 96, 90, 0, 0));
-  c.add(txt(scene, 0, -8, title, 44, C.ink, { weight: '900' }));
+  c.add(txt(scene, 0, -8, title, 46, C.ink, { weight: '900', stroke: '#fff3cf', sw: 4 }));
   return c;
 }
 
@@ -298,7 +309,7 @@ export function topBar(scene: Phaser.Scene, title?: string): TopBar {
   const py = 62;
   const ring = scene.add.graphics();
   img(scene, px, py, 'portrait_ring', 1.02);
-  img(scene, px - 2, py + 30, 'hero_head', 1.25);
+  img(scene, px, py, 'por_hero', 1.1);
   const lvl = txt(scene, rx + 1238, 42, '', 24, C.gold, { ox: 1, weight: '900' });
   txt(scene, rx + 1238, 82, HERO_NAME, 22, C.cream, { ox: 1 });
   if (title) banner(scene, title);
@@ -309,13 +320,20 @@ export function topBar(scene: Phaser.Scene, title?: string): TopBar {
       setT(gems, `${fmt(s.gems)} יהלומים`);
       setT(lvl, `רמה ${s.heroLvl}`);
       const pct = s.heroLvl >= MAX_HERO_LEVEL ? 1 : s.heroXp / xpToNext(s.heroLvl);
+      // טבעת ניסיון: מסילה כהה, קשת זהב מבריקה ונקודת זוהר בקצה
       ring.clear();
-      ring.lineStyle(9, 0x2b1a10, 1).strokeCircle(px, py, 50);
-      ring.lineStyle(6, 0x3a5a8a, 1).strokeCircle(px, py, 50);
-      ring.lineStyle(6, 0xffc93a, 1);
+      const a1 = -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, pct);
+      ring.lineStyle(11, 0x2b1a10, 1).strokeCircle(px, py, 50);
+      ring.lineStyle(7, 0x2c4466, 1).strokeCircle(px, py, 50);
+      ring.lineStyle(7, 0xe0a020, 1);
       ring.beginPath();
-      ring.arc(px, py, 50, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, pct), false);
+      ring.arc(px, py, 50, -Math.PI / 2, a1, false);
       ring.strokePath();
+      ring.lineStyle(3, 0xfff0a0, 0.9);
+      ring.beginPath();
+      ring.arc(px, py, 51.5, -Math.PI / 2, a1, false);
+      ring.strokePath();
+      ring.fillStyle(0xfff6c0, 1).fillCircle(px + Math.cos(a1) * 50, py + Math.sin(a1) * 50, 5);
     },
   };
   tb.refresh();
@@ -333,9 +351,13 @@ export function modal(scene: Phaser.Scene, w: number, h: number, title?: string,
   c.add(dim);
   const box = scene.add.container(W / 2, H / 2);
   c.add(box);
+  // זוהר חם רך מאחורי החלון
+  const gl = img(scene, 0, 0, 'glow', 1).setTint(0xffd27a).setAlpha(0.32);
+  gl.setScale(gl.scaleX * ((w * 1.9) / 64), gl.scaleY * ((h * 1.9) / 64));
+  box.add(gl);
   box.add(nine(scene, 0, 0, 'panel_wood', w, h, 24));
   box.add(nine(scene, 0, 0, 'panel_parch', w - 30, h - 30, 22));
-  if (title) box.add(txt(scene, 0, -h / 2 + 52, title, 36, C.ink, { weight: '900' }));
+  if (title) box.add(txt(scene, 0, -h / 2 + 52, title, 38, C.ink, { weight: '900', stroke: '#fff3cf', sw: 4 }));
   const m: Modal = {
     c: box,
     close() {

@@ -69,7 +69,7 @@ export type SimEvent =
   | { t: 'hit'; e: Ent; dmg: number; big: boolean; hero: boolean }
   | { t: 'heal'; e: Ent; amt: number }
   | { t: 'die'; e: Ent }
-  | { t: 'shot'; kind: 'arrow' | 'bolt' | 'darrow' | 'heal'; x0: number; y0: number; x1: number; y1: number; dur: number; side: 0 | 1 }
+  | { t: 'shot'; kind: 'arrow' | 'bolt' | 'darrow' | 'heal'; x0: number; y0: number; x1: number; y1: number; dur: number; side: 0 | 1; /** לתצוגה בלבד: מי ירה */ src?: string; sid?: number }
   | { t: 'splash'; x: number; y: number; r: number }
   | { t: 'aura'; e: Ent }
   | { t: 'poison'; e: Ent }
@@ -715,7 +715,7 @@ export class BattleSim {
           // מרפאת עד שני חיילים בבת אחת
           let cur: Ent | null = t;
           for (let i = 0; i < HEAL_TARGETS && cur; i++) {
-            this.events.push({ t: 'shot', kind: 'heal', x0: e.x, y0: e.y, x1: cur.x, y1: cur.y, dur: 0.3, side: e.side });
+            this.events.push({ t: 'shot', kind: 'heal', x0: e.x, y0: e.y, x1: cur.x, y1: cur.y, dur: 0.3, side: e.side, src: e.kind, sid: e.id });
             this.heal(cur, e.atk * e.healMult);
             cur = i === 0 ? this.healTarget(e, t) : null;
           }
@@ -737,7 +737,7 @@ export class BattleSim {
         const dur = 0.25 + d / 700;
         this.events.push({ t: 'attack', e });
         this.shots.push({ kind: 'bolt', src: e, target: foe, tx: foe.x, t: dur, dmg: e.atk, splash: 0 });
-        this.events.push({ t: 'shot', kind: 'bolt', x0: e.x, y0: e.y, x1: foe.x, y1: foe.y, dur, side: e.side });
+        this.events.push({ t: 'shot', kind: 'bolt', x0: e.x, y0: e.y, x1: foe.x, y1: foe.y, dur, side: e.side, src: e.kind, sid: e.id });
         return;
       }
     }
@@ -835,7 +835,7 @@ export class BattleSim {
           const dur = 0.25 + d / 700;
           const kind = e.role === 'mage' ? 'bolt' : e.side === 0 ? 'arrow' : 'darrow';
           this.shots.push({ kind, src: e, target: t, tx: t.x, t: dur, dmg: e.atk, splash: e.splash });
-          this.events.push({ t: 'shot', kind, x0: e.x, y0: e.y, x1: t.x, y1: t.y, dur, side: e.side });
+          this.events.push({ t: 'shot', kind, x0: e.x, y0: e.y, x1: t.x, y1: t.y, dur, side: e.side, src: e.kind, sid: e.id });
         } else {
           e.swing = e.boss ? 0.35 : 0.16;
         }
