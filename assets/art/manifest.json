@@ -1,0 +1,275 @@
+{
+ "note": "faces = direction the drawn character/projectile points. front = no flip needed. groundY = approximate fraction of image height where feet should stand; verify by screenshot.",
+ "sprites": {
+  "boss_icegiant": {
+   "file": "sprites/boss_icegiant.png",
+   "w": 250,
+   "h": 189,
+   "faces": "left"
+  },
+  "boss_impking": {
+   "file": "sprites/boss_impking.png",
+   "w": 177,
+   "h": 174,
+   "faces": "front"
+  },
+  "boss_lord": {
+   "file": "sprites/boss_lord.png",
+   "w": 252,
+   "h": 218,
+   "faces": "left"
+  },
+  "boss_spirit": {
+   "file": "sprites/boss_spirit.png",
+   "w": 149,
+   "h": 197,
+   "faces": "front"
+  },
+  "boss_sultan": {
+   "file": "sprites/boss_sultan.png",
+   "w": 157,
+   "h": 222,
+   "faces": "front"
+  },
+  "enemy_brute": {
+   "file": "sprites/enemy_brute.png",
+   "w": 211,
+   "h": 162,
+   "faces": "left"
+  },
+  "enemy_darcher": {
+   "file": "sprites/enemy_darcher.png",
+   "w": 137,
+   "h": 141,
+   "faces": "right"
+  },
+  "enemy_golem": {
+   "file": "sprites/enemy_golem.png",
+   "w": 178,
+   "h": 172,
+   "faces": "front"
+  },
+  "enemy_imp": {
+   "file": "sprites/enemy_imp.png",
+   "w": 156,
+   "h": 131,
+   "faces": "right"
+  },
+  "enemy_scorp": {
+   "file": "sprites/enemy_scorp.png",
+   "w": 192,
+   "h": 150,
+   "faces": "right"
+  },
+  "enemy_shaman": {
+   "file": "sprites/enemy_shaman.png",
+   "w": 153,
+   "h": 145,
+   "faces": "front"
+  },
+  "enemy_skel": {
+   "file": "sprites/enemy_skel.png",
+   "w": 144,
+   "h": 143,
+   "faces": "right"
+  },
+  "fx_arrow": {
+   "file": "sprites/fx_arrow.png",
+   "w": 100,
+   "h": 28,
+   "faces": "right"
+  },
+  "fx_bolt": {
+   "file": "sprites/fx_bolt.png",
+   "w": 110,
+   "h": 34,
+   "faces": "right"
+  },
+  "fx_demon_arrow": {
+   "file": "sprites/fx_demon_arrow.png",
+   "w": 123,
+   "h": 33,
+   "faces": "right"
+  },
+  "fx_dust": {
+   "file": "sprites/fx_dust.png",
+   "w": 81,
+   "h": 48
+  },
+  "fx_fireball": {
+   "file": "sprites/fx_fireball.png",
+   "w": 109,
+   "h": 62,
+   "faces": "right"
+  },
+  "fx_heal": {
+   "file": "sprites/fx_heal.png",
+   "w": 53,
+   "h": 56
+  },
+  "fx_magic_orb": {
+   "file": "sprites/fx_magic_orb.png",
+   "w": 80,
+   "h": 54,
+   "faces": "right"
+  },
+  "icon_chest_closed": {
+   "file": "sprites/icon_chest_closed.png",
+   "w": 71,
+   "h": 62
+  },
+  "icon_chest_open": {
+   "file": "sprites/icon_chest_open.png",
+   "w": 77,
+   "h": 74
+  },
+  "icon_coin": {
+   "file": "sprites/icon_coin.png",
+   "w": 50,
+   "h": 51
+  },
+  "icon_gem": {
+   "file": "sprites/icon_gem.png",
+   "w": 55,
+   "h": 59
+  },
+  "icon_potion": {
+   "file": "sprites/icon_potion.png",
+   "w": 48,
+   "h": 61
+  },
+  "item_armor": {
+   "file": "sprites/item_armor.png",
+   "w": 75,
+   "h": 62
+  },
+  "item_gloves": {
+   "file": "sprites/item_gloves.png",
+   "w": 71,
+   "h": 60
+  },
+  "item_helmet": {
+   "file": "sprites/item_helmet.png",
+   "w": 51,
+   "h": 60
+  },
+  "item_ring": {
+   "file": "sprites/item_ring.png",
+   "w": 52,
+   "h": 52
+  },
+  "item_shield": {
+   "file": "sprites/item_shield.png",
+   "w": 53,
+   "h": 62
+  },
+  "item_weapon": {
+   "file": "sprites/item_weapon.png",
+   "w": 63,
+   "h": 62
+  },
+  "unit_archer": {
+   "file": "sprites/unit_archer.png",
+   "w": 126,
+   "h": 132,
+   "faces": "right"
+  },
+  "unit_drummer": {
+   "file": "sprites/unit_drummer.png",
+   "w": 98,
+   "h": 139,
+   "faces": "front"
+  },
+  "unit_giant": {
+   "file": "sprites/unit_giant.png",
+   "w": 149,
+   "h": 171,
+   "faces": "front"
+  },
+  "unit_guardian": {
+   "file": "sprites/unit_guardian.png",
+   "w": 132,
+   "h": 147,
+   "faces": "right"
+  },
+  "unit_healer": {
+   "file": "sprites/unit_healer.png",
+   "w": 126,
+   "h": 154,
+   "faces": "front"
+  },
+  "unit_hero": {
+   "file": "sprites/unit_hero.png",
+   "w": 149,
+   "h": 139,
+   "faces": "right"
+  },
+  "unit_mage": {
+   "file": "sprites/unit_mage.png",
+   "w": 125,
+   "h": 147,
+   "faces": "right"
+  },
+  "unit_samurai": {
+   "file": "sprites/unit_samurai.png",
+   "w": 128,
+   "h": 156,
+   "faces": "right"
+  },
+  "unit_sniper": {
+   "file": "sprites/unit_sniper.png",
+   "w": 136,
+   "h": 135,
+   "faces": "right"
+  },
+  "unit_spear": {
+   "file": "sprites/unit_spear.png",
+   "w": 167,
+   "h": 140,
+   "faces": "right"
+  },
+  "unit_sword": {
+   "file": "sprites/unit_sword.png",
+   "w": 100,
+   "h": 134,
+   "faces": "front"
+  }
+ },
+ "backgrounds": {
+  "bg_meadow": {
+   "region": 0,
+   "groundY": 0.79,
+   "file": "backgrounds/bg_meadow.jpg",
+   "w": 1344,
+   "h": 756
+  },
+  "bg_forest": {
+   "region": 1,
+   "groundY": 0.85,
+   "file": "backgrounds/bg_forest.jpg",
+   "w": 1344,
+   "h": 756
+  },
+  "bg_ice": {
+   "region": 2,
+   "groundY": 0.79,
+   "file": "backgrounds/bg_ice.jpg",
+   "w": 1344,
+   "h": 756
+  },
+  "bg_demon": {
+   "region": 3,
+   "groundY": 0.85,
+   "file": "backgrounds/bg_demon.jpg",
+   "w": 1344,
+   "h": 756
+  },
+  "bg_desert": {
+   "region": 4,
+   "groundY": 0.87,
+   "file": "backgrounds/bg_desert.jpg",
+   "w": 1344,
+   "h": 756
+  }
+ }
+}
