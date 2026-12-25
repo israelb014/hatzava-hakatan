@@ -17,7 +17,7 @@ All progress is in **one `localStorage` entry**. No other storage (cookies, Inde
 | Platform | Origin / identity (do not change) |
 | --- | --- |
 | Web / PWA | `https://israelb014.github.io` (game at `/hatzava-hakatan/`) |
-| Android | package `io.github.israelb014.hatzavahakatan`, WebView origin `https://localhost` (`androidScheme: https`), signed with the fixed key in `android/keystore.b64` |
+| Android | package `io.github.israelb014.hatzavahakatan`, WebView origin `https://localhost` (`androidScheme: https`), signed in CI by `scripts/sign-apk.sh` (original key for v1/v2, rotated key for v3 with a lineage from the original key; keys only in GitHub Secrets) |
 | Windows / Linux | Electron `appId` `io.github.israelb014.hatzavahakatan`, `productName` `HatzavaHakatan` (the user-data folder is named after it), page loaded from `dist/index.html` |
 
 ## The save object

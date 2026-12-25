@@ -4,8 +4,6 @@ apply plugin: 'com.android.application'
 def pkg = new groovy.json.JsonSlurper().parseText(file('../../package.json').text)
 def verParts = pkg.version.tokenize('.').collect { it as int }
 def appVersionCode = verParts[0] * 10000 + verParts[1] * 100 + verParts[2]
-// One fixed release key (decoded from android/keystore.b64 by the workflow) so updates install over older versions.
-def releaseKeystore = file('../release.keystore')
 
 android {
     namespace "io.github.israelb014.hatzavahakatan"
@@ -23,21 +21,10 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    signingConfigs {
-        release {
-            if (releaseKeystore.exists()) {
-                storeFile releaseKeystore
-                storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'hatzava-hakatan'
-                keyAlias 'hatzava'
-                keyPassword System.getenv('KEYSTORE_PASSWORD') ?: 'hatzava-hakatan'
-            }
-        }
-    }
     buildTypes {
         release {
-            if (releaseKeystore.exists()) {
-                signingConfig signingConfigs.release
-            }
+            // Built unsigned. scripts/sign-apk.sh signs it in CI (old key v1/v2 + new key v3 with lineage);
+            // the keys live only in GitHub Secrets and in the owner's offline backup, never in the repo.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
